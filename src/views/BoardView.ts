@@ -202,6 +202,13 @@ export class LensBoardView extends FileView {
     }
     this.board = parsed.value
     this.selectedId = null
+    this.selectedIds.clear()
+    this.connectFrom = null
+    this.editingCardId = null
+    // 撤销栈必须跟着文件清空：否则在 B 画布按 Ctrl+Z 会把 A 画布的快照
+    // 恢复进来并写盘，等于用另一份文件覆盖当前文件。
+    this.undoStack = []
+    this.redoStack = []
     this.render()
   }
 
@@ -257,6 +264,8 @@ export class LensBoardView extends FileView {
   }
 
   private undo(): void {
+    // 只读模式下撤销同样会写盘，直接禁掉
+    if (this.readOnly) return
     if (!this.board || !this.undoStack.length) {
       new Notice("没有可撤销的操作")
       return
@@ -267,6 +276,7 @@ export class LensBoardView extends FileView {
   }
 
   private redo(): void {
+    if (this.readOnly) return
     if (!this.board || !this.redoStack.length) {
       new Notice("没有可重做的操作")
       return
@@ -350,6 +360,8 @@ export class LensBoardView extends FileView {
       cls: `ls-board-canvas is-bg-${board.view.background}`,
     })
     canvas.tabIndex = 0
+    canvas.setAttribute("role", "application")
+    canvas.setAttribute("aria-label", "无限画布")
     this.canvasEl = canvas
 
     const world = canvas.createDiv({ cls: "ls-board-world" })
@@ -515,6 +527,8 @@ export class LensBoardView extends FileView {
     })
     if (card.id === this.selectedId || this.selectedIds.has(card.id)) el.addClass("is-selected")
     el.dataset.cardId = card.id
+    el.setAttribute("role", "group")
+    el.setAttribute("aria-label", this.cardTitle(card) || "卡片")
     el.style.left = `${card.x}px`
     el.style.top = `${card.y}px`
     el.style.width = `${card.width}px`
@@ -925,7 +939,9 @@ export class LensBoardView extends FileView {
       const raw = subpath.replace(/^#/, "")
       if (raw.startsWith("^")) {
         const id = raw.slice(1)
-        const at = all.findIndex((l) => new RegExp(`\\^${id}\\s*$`).test(l))
+        // 子路径来自文件内容，可能带正则元字符；不转义会抛异常或误匹配
+        const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+        const at = all.findIndex((l) => new RegExp(`\\^${escaped}\\s*$`).test(l))
         if (at >= 0) start = at
       } else {
         const wanted = raw.toLowerCase()

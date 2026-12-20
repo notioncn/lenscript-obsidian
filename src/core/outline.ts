@@ -12,6 +12,7 @@
 
 import {
   findBlockAtLine,
+  generateBlockId,
   splitBlocks,
   type BlockKind,
   type DocBlock,
@@ -247,6 +248,16 @@ export function reparent(
 
   if (!newParent) return { ok: false, reason: `未找到新父节点 ${newParentId}` }
 
+  // Markdown 里标题只能嵌套在标题下：挂到 marker / 段落节点下无法写成合法层级，
+  // 回写后会被解析成别的结构，因此这里直接拒绝。
+  if (
+    node.kind === "heading" &&
+    newParent.id !== "root" &&
+    newParent.kind !== "heading"
+  ) {
+    return { ok: false, reason: "标题只能挂在标题下" }
+  }
+
   // 先 detach
   if (node.parentId) detach(node, roots)
   else {
@@ -263,26 +274,32 @@ export function reparent(
   newParent.children.splice(insertAt, 0, node)
   node.parentId = newParent.id === "root" ? undefined : newParent.id
 
-  // 更新 level（heading 深度保持自己的相对差；marker/普通块深度 = 父深度 + 1）
+  // 更新 level：heading 按新父节点整体平移（保留子树内部相对差），
+  // 其它块一律 = 父节点深度 + 1。
+  // 不平移的话，把 `# A` 拖到另一个 `# B` 下，回写后仍是 `# A`，
+  // 重新解析会变成兄弟而不是子节点——拖拽结果看起来「没生效」。
+  if (node.kind === "heading") {
+    const targetLevel =
+      newParent.id === "root" ? 1 : Math.max(1, (newParent.level ?? 0) + 1)
+    const delta = targetLevel - node.level
+    if (delta !== 0) shiftHeadingLevels(node, delta)
+  }
   fixLevels(node, newParent.id === "root" ? 0 : (newParent.level ?? 0))
   computeDepth(roots)
 
   return { ok: true, tree: roots }
 }
 
-function fixLevels(node: OutlineNode, parentLevel: number): void {
-  // heading 块的 level = 父 heading 深度 + heading 自身层级差
-  // 非 heading 块的 level = parentLevel + 1
+function shiftHeadingLevels(node: OutlineNode, delta: number): void {
   if (node.kind === "heading") {
-    // 保持 heading 的相对深度；但如果父非 heading，则用父 heading 深度 + 自身层级
-    // 简化：heading level = 自己原来的 heading level（由原文定），但不能小于父 heading level
-    // 更简化：保留 heading level 原值
-  } else {
-    node.level = parentLevel + 1
+    node.level = Math.max(1, Math.min(6, node.level + delta))
   }
-  for (const c of node.children) {
-    fixLevels(c, node.kind === "heading" ? node.level : node.level)
-  }
+  for (const c of node.children) shiftHeadingLevels(c, delta)
+}
+
+function fixLevels(node: OutlineNode, parentLevel: number): void {
+  if (node.kind !== "heading") node.level = parentLevel + 1
+  for (const c of node.children) fixLevels(c, node.level)
 }
 
 /** 在 parent 下新增一个 marker/段落节点（纯 UI 侧新增，无 Markdown 源） */
@@ -339,104 +356,116 @@ export function removeNode(
 // Markdown 反写
 // =========================================================================
 
-interface SerializeCtx {
-  lines: string[]
-  blocks: DocBlock[]
-  /** 新的块 ID 映射：旧 ID → 新 ID（当旧 ID 冲突时生成新的） */
-  idRewrites: Map<string, string>
-  nextLine: number
-  /** 下一个 heading 深度 */
-  nextHeadingDepth: number
-  /** 下一个非 heading 缩进（基于父 heading level） */
-  nonHeadingDepth: number
-}
-
-function escapeForId(s: string): string {
-  return s.replace(/[^a-zA-Z0-9-]/g, "-").slice(0, 24)
-}
+/** Obsidian 的块 ID 只允许字母、数字、连字符。 */
+const VALID_BLOCK_ID = /^[A-Za-z0-9-]+$/
 
 /**
  * 把 OutlineNode 树序列化为 Markdown 文本。
- * heading 块按 depth 输出 `# *depth* 标题`；
- * marker 块输出 marker 原文 + 正文；
- * 普通段落输出原文；
- * 每块末尾补 `^id`（沿用原块 ID；自定义块生成新 ID）。
+ *
+ * - heading 按节点 level 输出 `#…`；
+ * - marker / 列表 / 引用 / 段落尽量沿用原文（改过文字时才重建前缀）；
+ * - 每块末尾补合法且稳定的 `^id`：优先沿用原块 ID，缺失时按内容生成，
+ *   保证「回写」可以反复执行而不累积 `^h:1:0 ^h:1:0` 这类非法尾巴；
+ * - frontmatter / 代码块 / 表格不是 OutlineNode，但必须原样保留，
+ *   否则「回写」会把它们整块删掉。
  */
 export function serializeTree(
   roots: OutlineNode[],
   originalMarkdown?: string,
 ): string {
   const blocks = originalMarkdown ? splitBlocks(originalMarkdown) : []
-  const ctx: SerializeCtx = {
-    lines: [],
-    blocks,
-    idRewrites: new Map(),
-    nextLine: 0,
-    nextHeadingDepth: 0,
-    nonHeadingDepth: 0,
+  const used = new Set<string>()
+  for (const block of blocks) {
+    if (block.blockId) used.add(block.blockId)
   }
 
-  const walk = (node: OutlineNode) => {
-    const headingDepth = node.kind === "heading" ? node.level : ctx.nonHeadingDepth + 1
+  // 不参与大纲树的块：按原行号插回，避免静默丢内容。
+  const specials = blocks.filter(
+    (b) => b.kind === "frontmatter" || b.kind === "code" || b.kind === "table",
+  )
+  let specialIndex = 0
+  const lines: string[] = []
 
-    if (node.kind === "heading") {
-      ctx.nextHeadingDepth = headingDepth
-      ctx.nonHeadingDepth = headingDepth
+  const flushSpecialsBefore = (line: number): void => {
+    while (
+      specialIndex < specials.length &&
+      specials[specialIndex]!.startLine < line
+    ) {
+      const special = specials[specialIndex++]!
+      lines.push(...special.raw.split("\n"))
+      lines.push("")
     }
+  }
 
+  const nextId = (block: DocBlock | undefined, node: OutlineNode): string => {
+    if (block?.blockId && VALID_BLOCK_ID.test(block.blockId)) return block.blockId
+    if (!block && VALID_BLOCK_ID.test(node.id) && !used.has(node.id)) return node.id
+    return generateBlockId(
+      block
+        ? `${block.kind}:${block.index}:${block.fingerprint}`
+        : `${node.kind}:${node.label}:${node.startLine}`,
+      used,
+    )
+  }
+
+  const walk = (node: OutlineNode): void => {
     const block = node.blockIndex >= 0 ? blocks[node.blockIndex] : undefined
+    if (block) flushSpecialsBefore(block.startLine)
+
+    const depth =
+      node.kind === "heading"
+        ? Math.max(1, Math.min(6, node.level || 1))
+        : 1
 
     let line = ""
     if (node.kind === "heading") {
-      line = `${"#".repeat(headingDepth)} ${node.text || ""}`
+      line = `${"#".repeat(depth)} ${node.text || ""}`
     } else if (block) {
-      // 有原块的：尽量保留原文（marker 缩进等），只做深度调整
-      line = reconstructBlockLine(node, block, headingDepth)
+      line = reconstructBlockLine(node, block)
     } else {
-      // 自定义节点
-      line = node.label
+      // 自定义节点没有 Markdown 源，直接按标签写一行
+      line = node.text || node.label
     }
 
-    let usedId = node.id
-    // 自定义节点没有真的块 ID
-    if (node.blockIndex < 0) {
-      usedId = `ls-${escapeForId(node.label || "custom")}-${Math.floor(Math.random() * 1000)}`
-    }
+    const id = nextId(block, node)
+    used.add(id)
+    lines.push(`${line} ^${id}`)
 
-    line = `${line} ^${usedId}`
-    ctx.lines.push(line)
-
-    for (const child of node.children) {
-      walk(child)
-    }
+    for (const child of node.children) walk(child)
 
     // 块间空行
-    ctx.lines.push("")
-
-    if (node.kind === "heading") {
-      ctx.nonHeadingDepth = headingDepth
-    }
+    lines.push("")
   }
 
   for (const root of roots) walk(root)
+  flushSpecialsBefore(Number.POSITIVE_INFINITY)
 
   // 去掉末尾的多余空行
-  while (ctx.lines.length && ctx.lines[ctx.lines.length - 1] === "") {
-    ctx.lines.pop()
-  }
+  while (lines.length && lines[lines.length - 1] === "") lines.pop()
 
-  return ctx.lines.join("\n")
+  return lines.join("\n")
 }
 
-function reconstructBlockLine(
-  node: OutlineNode,
-  block: DocBlock,
-  headingDepth: number,
-): string {
-  if (block.markerRaw) {
-    return `${block.markerRaw} ${node.text}`
+function reconstructBlockLine(node: OutlineNode, block: DocBlock): string {
+  // 文字没改：直接用原块原文，列表符号、引用前缀、缩进、多行正文全都保住
+  if (node.text === block.text) return block.raw
+
+  if (block.markerRaw) return `${block.markerRaw} ${node.text}`
+
+  if (block.kind === "quote") {
+    return node.text
+      .split("\n")
+      .map((line) => `> ${line}`)
+      .join("\n")
   }
-  // 列表项 / 引用 / 表格等复杂块先降级处理（第一版不重排列表层级）
+
+  if (block.kind === "list") {
+    const prefix = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)/.exec(
+      block.raw.split("\n")[0] ?? "",
+    )
+    if (prefix) return `${prefix[1]}${prefix[2]} ${node.text}`
+  }
+
   return node.text || block.text
 }
 

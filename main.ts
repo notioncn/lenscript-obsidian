@@ -508,6 +508,11 @@ export default class LenscriptPlugin extends Plugin {
           new Notice("请先打开一个 Markdown 文件")
           return
         }
+        // 大纲 store 跟随侧栏最后打开的文件；与当前文件不一致时先重新载入，
+        // 否则会把 A 笔记的结构写进 B 笔记。
+        if (this.outlineStore.filePath !== view.file.path) {
+          await this.outlineStore.load(view.file)
+        }
         const state = this.outlineStore.state
         if (state.roots.length === 0) {
           new Notice("没有可回写的大纲结构")

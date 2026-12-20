@@ -77,7 +77,10 @@ export class Canvas {
     this.viewport = host.createDiv({ cls: 'om-viewport' })
     // 可聚焦：跳转到编辑器之后要把焦点收回来，M5 的快捷键也挂在这上面
     this.viewport.tabIndex = -1
+    this.viewport.setAttribute('aria-label', '思维导图画布')
     this.content = this.viewport.createDiv({ cls: 'om-content' })
+    this.content.setAttribute('role', 'tree')
+    this.content.setAttribute('aria-label', '思维导图节点')
     this.marqueeEl = this.viewport.createDiv({ cls: 'om-marquee is-hidden' })
 
     // 容器尺寸缓存下来，省得每次适应画布都去读 clientWidth（会触发重排）

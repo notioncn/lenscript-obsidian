@@ -73,6 +73,11 @@ export class OutlineStore {
     }
   }
 
+  /** 当前载入的文件路径；命令层用它确认大纲与目标文件是同一篇。 */
+  get filePath(): string | null {
+    return this.file?.path ?? null
+  }
+
   /** 订阅变更，返回取消函数 */
   onChange(fn: Listener): () => void {
     this.listeners.push(fn)
@@ -97,6 +102,10 @@ export class OutlineStore {
 
   async load(file: TFile): Promise<void> {
     this.file = file
+    // 换文件时先清空上一片的布局快照：节点 ID 可能相同（h:1:0 / b:3），
+    // 不清空会让 B 笔记继承 A 笔记的折叠与位置。
+    this.saved = []
+    this.extras = []
     const md = await this.app.vault.read(file)
     this.rebuildFromMarkdown(md, false)
 
@@ -159,9 +168,10 @@ export class OutlineStore {
     const flat = flattenAll(this.roots)
     const node = flat.find((n) => n.id === nodeId)
     removeNode(this.roots, nodeId)
-    // 同步 saved：被移除节点的 saved node 也去掉
+    // 同步 saved：被移除节点及其整棵子树都去掉，避免下次加载变成「已消失节点」
     if (node) {
-      this.saved = this.saved.filter((s) => s.id !== nodeId)
+      const gone = new Set([nodeId, ...flattenAll(node.children).map((n) => n.id)])
+      this.saved = this.saved.filter((s) => !gone.has(s.id))
     }
     this.treeVersion++
     this.scheduleSave()
@@ -176,10 +186,8 @@ export class OutlineStore {
   ): OutlineNode | null {
     const node = addChildNode(this.roots, parentId, kind, label, marker)
     if (!node) return null
-    // 加到 saved 里
-    this.saved.push({ id: node.id, custom: true, customText: label })
-    if (node.parentId === "root") node.parentId = undefined
-    this.extras.push(node)
+    // 节点已经在 roots 树里，serializeLayout 会把它写成 custom 条目；
+    // 再 push 到 extras / saved 会在 .lens.json 里留下重复项。
     this.treeVersion++
     this.scheduleSave()
     this.emit("tree")
@@ -193,8 +201,7 @@ export class OutlineStore {
     const node = flat.find((n) => n.id === nodeId) ?? this.extras.find((n) => n.id === nodeId)
     if (!node) return
     node.collapsed = collapsed
-    this.saved = this.saved.filter((s) => s.id !== nodeId)
-    this.saved.push({ id: nodeId, collapsed })
+    this.patchSaved(nodeId, { collapsed })
     this.layoutVersion++
     this.scheduleSave()
     this.emit("layout")
@@ -206,11 +213,17 @@ export class OutlineStore {
     if (!node) return
     node.x = x
     node.y = y
-    this.saved = this.saved.filter((s) => s.id !== nodeId)
-    this.saved.push({ id: nodeId, x, y })
+    this.patchSaved(nodeId, { x, y })
     this.layoutVersion++
     this.scheduleSave()
     this.emit("layout")
+  }
+
+  /** 合并式更新 saved：折叠与坐标互不覆盖，也保留 custom / meta 等字段。 */
+  private patchSaved(nodeId: string, patch: Partial<SavedNode>): void {
+    const prev = this.saved.find((s) => s.id === nodeId)
+    this.saved = this.saved.filter((s) => s.id !== nodeId)
+    this.saved.push({ ...prev, ...patch, id: nodeId })
   }
 
   // ===== 持久化 =====
@@ -224,12 +237,23 @@ export class OutlineStore {
   async persist(): Promise<void> {
     if (!this.file || !this.dirty) return
     const path = this.sidecarPath()!
-    const data: Record<string, unknown> = {
-      version: SIDEBAR_VERSION,
-      [SIDEBAR_KEY]: serializeLayout(this.roots, this.extras),
-    }
     try {
       const existing = this.app.vault.getAbstractFileByPath(path)
+      // .lens.json 同时保存锚点引用（refs）。这里必须读旧内容再合并，
+      // 否则一次折叠就会把 refs 整块抹掉。
+      let data: Record<string, unknown> = {}
+      if (existing instanceof TFile) {
+        try {
+          const raw = JSON.parse(await this.app.vault.read(existing))
+          if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+            data = raw as Record<string, unknown>
+          }
+        } catch {
+          // 旧文件不是合法 JSON：按空对象重建，至少不阻断本次保存
+        }
+      }
+      data.version = SIDEBAR_VERSION
+      data[SIDEBAR_KEY] = serializeLayout(this.roots, this.extras)
       const content = JSON.stringify(data, null, 2)
       if (existing instanceof TFile) {
         await this.app.vault.modify(existing, content)

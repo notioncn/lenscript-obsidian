@@ -73,9 +73,19 @@ export class ScriptOutlineView extends ItemView {
         const v = leaf?.view
         if (v instanceof MarkdownView && v.file?.path === this.activeFile) {
           this.trackEditorCursor(v)
+          this.markActiveRow()
         }
       }),
     )
+
+    // Obsidian 的 Editor 抽象没有 cursor 事件；用 document 的 selectionchange
+    // 兜底，否则只有编辑内容时高亮才会动，纯移动光标不跟随。
+    this.registerDomEvent(document, "selectionchange", () => {
+      const view = this.markdownView()
+      const anchor = document.getSelection()?.anchorNode
+      if (!view || !anchor || !view.contentEl.contains(anchor)) return
+      this.markActiveRow()
+    })
 
     const active = this.app.workspace.getActiveFile()
     if (active) await this.openFile(active)
@@ -124,6 +134,8 @@ export class ScriptOutlineView extends ItemView {
     }
 
     const scroll = this.contentEl.createDiv({ cls: "ls-outline-scroll" })
+    scroll.setAttribute("role", "tree")
+    scroll.setAttribute("aria-label", "剧本大纲")
     this.renderNodes(scroll, roots, 0)
 
     const status = this.contentEl.createDiv({ cls: "ls-outline-status" })
@@ -159,7 +171,15 @@ export class ScriptOutlineView extends ItemView {
       if (node.collapsed) row.addClass("ls-collapsed")
       if (i === visible.length - 1) row.addClass("is-last-child")
 
-      const caret = row.createSpan({ cls: "ls-caret" })
+      // 键盘可达：行本身进 Tab 顺序，左右键折叠/展开，Enter 跳转。
+      row.tabIndex = 0
+      row.setAttribute("role", "treeitem")
+      row.setAttribute("aria-level", String(depth + 1))
+      if (hasChildren) {
+        row.setAttribute("aria-expanded", String(!node.collapsed))
+      }
+
+      const caret = row.createSpan({ cls: "ls-caret", attr: { "aria-hidden": "true" } })
       if (hasChildren) {
         caret.onclick = (e) => {
           e.stopPropagation()
@@ -195,12 +215,40 @@ export class ScriptOutlineView extends ItemView {
       const display = splitAnnotations(leading ? leading.rest : node.text).text
       label.setText(display || (node.kind === "heading" ? "(标题)" : "(空)"))
       label.title = display
+      row.setAttribute(
+        "aria-label",
+        `${badgeText ? `${badgeText} ` : ""}${display || "空节点"}`,
+      )
 
       row.onclick = () => {
         this.jumpToLine(node.startLine)
         // 同时把开着的导图定位到同一位置并展开
         this.onReveal?.(this.activeFile, node.startLine)
       }
+
+      row.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault()
+          row.click()
+          return
+        }
+        if (e.key === "ArrowLeft" && hasChildren && !node.collapsed) {
+          e.preventDefault()
+          this.store.setCollapsed(node.id, true)
+          this.restoreFocus(node.id)
+          return
+        }
+        if (e.key === "ArrowRight" && hasChildren && node.collapsed) {
+          e.preventDefault()
+          this.store.setCollapsed(node.id, false)
+          this.restoreFocus(node.id)
+          return
+        }
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault()
+          this.moveRowFocus(e.key === "ArrowDown" ? 1 : -1)
+        }
+      })
 
       row.addEventListener("dragstart", (e) => {
         e.dataTransfer!.setData("text/lenscript-node-id", node.id)
@@ -224,9 +272,9 @@ export class ScriptOutlineView extends ItemView {
         if (!id || id === node.id) return
         const ok = this.store.reparent(id, node.id)
         if (!ok) {
-          const parentRow = row.parentElement?.closest(".ls-outline-row") as HTMLElement | null
-          const parentId = parentRow?.dataset?.id ?? "root"
-          this.store.reparent(id, parentId, node.id)
+          // 落点不接受（例如把祖先拖进自己的后代）：退化为「插到目标节点的前面」。
+          // 行是平铺渲染的，DOM 上找不到父行，必须用节点自己的 parentId。
+          this.store.reparent(id, node.parentId ?? "root", node.id)
         }
       })
 
@@ -327,7 +375,8 @@ export class ScriptOutlineView extends ItemView {
   private markActiveRow(): void {
     const view = this.markdownView()
     const cursorLine = view?.editor?.getCursor()?.line ?? -1
-    if (cursorLine === this.activeLine) return
+    // render() 会重建所有行；即使光标没动，也必须把 is-active 重新挂到新 DOM 上。
+    const changed = cursorLine !== this.activeLine
     this.activeLine = cursorLine
 
     // 清除旧 active
@@ -349,7 +398,28 @@ export class ScriptOutlineView extends ItemView {
     })
     if (best) {
       (best as HTMLElement).addClass("is-active")
-      ;(best as HTMLElement).scrollIntoView({ block: "center", behavior: "smooth" })
+      if (changed) {
+        ;(best as HTMLElement).scrollIntoView({ block: "center", behavior: "smooth" })
+      }
     }
+  }
+
+  /** 折叠/展开会整页重绘，重绘后把键盘焦点放回同一行。 */
+  private restoreFocus(nodeId: string): void {
+    window.setTimeout(() => {
+      const selector = `.ls-outline-row[data-id="${nodeId.replace(/"/g, '\\"')}"]`
+      this.contentEl.querySelector<HTMLElement>(selector)?.focus()
+    }, 0)
+  }
+
+  /** 上下键在相邻行之间移动焦点。 */
+  private moveRowFocus(delta: number): void {
+    const rows = Array.from(
+      this.contentEl.querySelectorAll<HTMLElement>(".ls-outline-row"),
+    )
+    if (!rows.length) return
+    const current = rows.indexOf(document.activeElement as HTMLElement)
+    const next = rows[Math.max(0, Math.min(rows.length - 1, current + delta))]
+    next?.focus()
   }
 }

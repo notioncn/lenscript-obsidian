@@ -252,6 +252,8 @@ export class NestMindView extends FileView {
 
     const canvas = this.contentEl.createDiv({ cls: "ls-nm-canvas" })
     canvas.tabIndex = 0
+    canvas.setAttribute("role", "tree")
+    canvas.setAttribute("aria-label", "脑图")
     this.canvasEl = canvas
 
     const world = canvas.createDiv({ cls: "ls-nm-world" })
@@ -310,12 +312,18 @@ export class NestMindView extends FileView {
     if (node.id === this.mind?.rootId) el.addClass("is-root")
     if (node.id === this.selectedId) el.addClass("is-selected")
     if (node.collapsed) el.addClass("is-collapsed")
+    el.setAttribute("role", "treeitem")
+    el.setAttribute("aria-level", String(this.depthOf(node)))
+    el.setAttribute("aria-label", node.text || "空节点")
+    el.setAttribute("aria-selected", String(node.id === this.selectedId))
 
     const hasChildren = mindChildren(this.mind!, node.id).length > 0
     if (hasChildren) {
+      el.setAttribute("aria-expanded", String(!node.collapsed))
       const toggle = el.createSpan({
         cls: "ls-nm-toggle",
         text: node.collapsed ? "▸" : "▾",
+        attr: { "aria-hidden": "true" },
       })
       toggle.title = node.collapsed ? "展开" : "折叠"
       toggle.onclick = (e) => {
@@ -411,11 +419,28 @@ export class NestMindView extends FileView {
     window.addEventListener("pointercancel", onEnd)
   }
 
+  /** 节点层级（根=1），用于 aria-level；数据是扁平表，沿 parentId 回溯。 */
+  private depthOf(node: MindNode): number {
+    let depth = 1
+    let parentId = node.parentId
+    const seen = new Set<string>()
+    while (parentId && !seen.has(parentId)) {
+      seen.add(parentId)
+      const parent = this.mind?.nodes.find((n) => n.id === parentId)
+      if (!parent) break
+      depth++
+      parentId = parent.parentId
+    }
+    return depth
+  }
+
   private beginEdit(node: MindNode, el: HTMLElement): void {
     if (this.editingId === node.id) return
-    this.editingId = node.id
     const textEl = el.querySelector<HTMLElement>(".ls-nm-text")
+    // 先确认能拿到文字元素，再记 editingId；否则会永久卡在「编辑中」，
+    // 之后 Delete / Tab / Enter 全部失效。
     if (!textEl) return
+    this.editingId = node.id
 
     const input = document.createElement("input")
     input.className = "ls-nm-input"
@@ -438,6 +463,8 @@ export class NestMindView extends FileView {
       }
       this.editingId = null
       this.render()
+      // render() 重建了画布，焦点要收回来，键盘编辑链才接得上
+      this.canvasEl?.focus()
     }
 
     input.onkeydown = (e) => {

@@ -55,12 +55,14 @@ export class InlineEditor {
 
     this.input.addEventListener('keydown', this.onKeyDown)
     this.input.addEventListener('input', this.onInput)
+    this.input.addEventListener('compositionend', this.onCompositionEnd)
     this.input.addEventListener('blur', this.onBlur)
   }
 
   destroy(): void {
     this.input.removeEventListener('keydown', this.onKeyDown)
     this.input.removeEventListener('input', this.onInput)
+    this.input.removeEventListener('compositionend', this.onCompositionEnd)
     this.input.removeEventListener('blur', this.onBlur)
     this.host.remove()
   }
@@ -135,8 +137,11 @@ export class InlineEditor {
     }
   }
 
-  private readonly onInput = (): void => {
+  private readonly onInput = (event?: Event): void => {
     if (!this.open) return
+    // 输入法组词期间绝不能改写 textContent / 选区：Chromium 会因此中断组词，
+    // 中文、日文用户会在候选阶段丢字。组词结束的 compositionend 会再补一次。
+    if ((event as InputEvent | undefined)?.isComposing) return
     const text = this.text
     // 粘贴进来的换行已经在 text 里被折掉了，DOM 也得跟着改，否则会多出一行高度
     if ((this.input.textContent ?? '') !== text) {
@@ -144,6 +149,10 @@ export class InlineEditor {
       this.caretToEnd()
     }
     this.hooks.onInput(text)
+  }
+
+  private readonly onCompositionEnd = (): void => {
+    this.onInput()
   }
 
   private readonly onBlur = (): void => {
