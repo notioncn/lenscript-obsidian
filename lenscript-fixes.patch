@@ -1,0 +1,2331 @@
+diff --git a/main.ts b/main.ts
+index 090bd3f..0a4e007 100644
+--- a/main.ts
++++ b/main.ts
+@@ -508,6 +508,11 @@ export default class LenscriptPlugin extends Plugin {
+           new Notice("请先打开一个 Markdown 文件")
+           return
+         }
++        // 大纲 store 跟随侧栏最后打开的文件；与当前文件不一致时先重新载入，
++        // 否则会把 A 笔记的结构写进 B 笔记。
++        if (this.outlineStore.filePath !== view.file.path) {
++          await this.outlineStore.load(view.file)
++        }
+         const state = this.outlineStore.state
+         if (state.roots.length === 0) {
+           new Notice("没有可回写的大纲结构")
+diff --git a/package-lock.json b/package-lock.json
+index d3178f0..e18687f 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -1,18 +1,19 @@
+ {
+   "name": "lenscript-obsidian",
+-  "version": "0.3.0",
++  "version": "0.7.5",
+   "lockfileVersion": 3,
+   "requires": true,
+   "packages": {
+     "": {
+       "name": "lenscript-obsidian",
+-      "version": "0.3.0",
++      "version": "0.7.5",
+       "license": "AGPL-3.0",
+       "devDependencies": {
+         "@codemirror/commands": "^6.11.1",
+         "@types/node": "^20.11.0",
+         "builtin-modules": "3.3.0",
+         "esbuild": "0.24.0",
++        "jsdom": "^31.3.0",
+         "obsidian": "^1.7.7",
+         "tslib": "^2.6.3",
+         "typescript": "^5.3.3"
+@@ -485,6 +486,24 @@
+         "node": ">=18"
+       }
+     },
++    "node_modules/@exodus/bytes": {
++      "version": "1.16.0",
++      "resolved": "https://registry.npmmirror.com/@exodus/bytes/-/bytes-1.16.0.tgz",
++      "integrity": "sha512-IcpW84uEn3N7ETtNZMlxKhfl6Pec8rUNGOTBtWbK1FKhJxIFAptZyVrvVRVBimAJxJCgc3PxepxkdWWG4DVzfA==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": "^20.19.0 || ^22.12.0 || >=24.0.0"
++      },
++      "peerDependencies": {
++        "@noble/hashes": "^1.8.0 || ^2.0.0"
++      },
++      "peerDependenciesMeta": {
++        "@noble/hashes": {
++          "optional": true
++        }
++      }
++    },
+     "node_modules/@lezer/common": {
+       "version": "1.5.5",
+       "resolved": "https://registry.npmjs.org/@lezer/common/-/common-1.5.5.tgz",
+@@ -556,6 +575,33 @@
+         "@types/estree": "*"
+       }
+     },
++    "node_modules/bcp-47": {
++      "version": "3.0.1",
++      "resolved": "https://registry.npmmirror.com/bcp-47/-/bcp-47-3.0.1.tgz",
++      "integrity": "sha512-yQfnwU37ZGoP8z+g4rKCp9JtsrFWlWxI3xJXo/M47HX5YBibBzFjlYUUho7gtaOdZ+mtEqEpbJbw68nI6WoKqA==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "is-alphabetical": "^2.0.0",
++        "is-alphanumerical": "^2.0.0",
++        "is-decimal": "^2.0.0"
++      },
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/wooorm"
++      }
++    },
++    "node_modules/bcp-47-match": {
++      "version": "3.0.0",
++      "resolved": "https://registry.npmmirror.com/bcp-47-match/-/bcp-47-match-3.0.0.tgz",
++      "integrity": "sha512-uwPxc1+D4ARZZXFRL5PDUv4QwUXVTXM58FarV9lL0I1iOmSBqWEaRyjxYHtDAb5ine+cOmX2WxqJAz1JRQ8yyQ==",
++      "dev": true,
++      "license": "MIT",
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/wooorm"
++      }
++    },
+     "node_modules/builtin-modules": {
+       "version": "3.3.0",
+       "resolved": "https://registry.npmjs.org/builtin-modules/-/builtin-modules-3.3.0.tgz",
+@@ -569,6 +615,17 @@
+         "url": "https://github.com/sponsors/sindresorhus"
+       }
+     },
++    "node_modules/character-entities": {
++      "version": "2.0.2",
++      "resolved": "https://registry.npmmirror.com/character-entities/-/character-entities-2.0.2.tgz",
++      "integrity": "sha512-shx7oQ0Awen/BRIdkjkvz54PnEEI/EjwXDSIZp86/KKdbafHh1Df/RYGBhn4hbe2+uKC9FnT5UCEdyPz3ai9hQ==",
++      "dev": true,
++      "license": "MIT",
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/wooorm"
++      }
++    },
+     "node_modules/crelt": {
+       "version": "1.0.7",
+       "resolved": "https://registry.npmjs.org/crelt/-/crelt-1.0.7.tgz",
+@@ -576,6 +633,40 @@
+       "dev": true,
+       "license": "MIT"
+     },
++    "node_modules/data-urls": {
++      "version": "8.0.0",
++      "resolved": "https://registry.npmmirror.com/data-urls/-/data-urls-8.0.0.tgz",
++      "integrity": "sha512-JQUCCK+/CAGbGGx618PlFZMXH81Jtj7t73CHv9dd/zVWvxgGT2zLFRjnKb+Ng46GIwcy+f7f88qd4duqllK+WQ==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "whatwg-mimetype": "^5.0.0",
++        "whatwg-url": "^17.1.2"
++      },
++      "engines": {
++        "node": "^22.14.0 || >=24.0.0"
++      }
++    },
++    "node_modules/decimal.js": {
++      "version": "10.6.0",
++      "resolved": "https://registry.npmmirror.com/decimal.js/-/decimal.js-10.6.0.tgz",
++      "integrity": "sha512-YpgQiITW3JXGntzdUmyUR1V812Hn8T1YVXhCu+wO3OpS4eU9l4YdD3qjyiKdV6mvV29zapkMeD390UVEf2lkUg==",
++      "dev": true,
++      "license": "MIT"
++    },
++    "node_modules/entities": {
++      "version": "9.0.0",
++      "resolved": "https://registry.npmmirror.com/entities/-/entities-9.0.0.tgz",
++      "integrity": "sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg==",
++      "dev": true,
++      "license": "BSD-2-Clause",
++      "engines": {
++        "node": ">=20.19.0"
++      },
++      "funding": {
++        "url": "https://github.com/fb55/entities?sponsor=1"
++      }
++    },
+     "node_modules/esbuild": {
+       "version": "0.24.0",
+       "resolved": "https://registry.npmjs.org/esbuild/-/esbuild-0.24.0.tgz",
+@@ -616,6 +707,112 @@
+         "@esbuild/win32-x64": "0.24.0"
+       }
+     },
++    "node_modules/html-encoding-sniffer": {
++      "version": "7.0.0",
++      "resolved": "https://registry.npmmirror.com/html-encoding-sniffer/-/html-encoding-sniffer-7.0.0.tgz",
++      "integrity": "sha512-UikN5yr7xsCDAq87Or5or0PAlD3HJJOKVzM05az588WnpDJ4Ux7a2A53Qi6gofGg2/EtvF/H4hCi/TXfCW4Y6w==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "@exodus/bytes": "^1.15.1"
++      },
++      "engines": {
++        "node": "^22.13.0 || >=24.0.0"
++      }
++    },
++    "node_modules/is-alphabetical": {
++      "version": "2.0.1",
++      "resolved": "https://registry.npmmirror.com/is-alphabetical/-/is-alphabetical-2.0.1.tgz",
++      "integrity": "sha512-FWyyY60MeTNyeSRpkM2Iry0G9hpr7/9kD40mD/cGQEuilcZYS4okz8SN2Q6rLCJ8gbCt6fN+rC+6tMGS99LaxQ==",
++      "dev": true,
++      "license": "MIT",
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/wooorm"
++      }
++    },
++    "node_modules/is-alphanumerical": {
++      "version": "2.0.1",
++      "resolved": "https://registry.npmmirror.com/is-alphanumerical/-/is-alphanumerical-2.0.1.tgz",
++      "integrity": "sha512-hmbYhX/9MUMF5uh7tOXyK/n0ZvWpad5caBA17GsC6vyuCqaWliRG5K1qS9inmUhEMaOBIW7/whAnSwveW/LtZw==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "is-alphabetical": "^2.0.0",
++        "is-decimal": "^2.0.0"
++      },
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/wooorm"
++      }
++    },
++    "node_modules/is-decimal": {
++      "version": "2.0.1",
++      "resolved": "https://registry.npmmirror.com/is-decimal/-/is-decimal-2.0.1.tgz",
++      "integrity": "sha512-AAB9hiomQs5DXWcRB1rqsxGUstbRroFOPPVAomNk/3XHR5JyEZChOyTWe2oayKnsSsr/kcGqF+z6yuH6HHpN0A==",
++      "dev": true,
++      "license": "MIT",
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/wooorm"
++      }
++    },
++    "node_modules/is-potential-custom-element-name": {
++      "version": "1.0.1",
++      "resolved": "https://registry.npmmirror.com/is-potential-custom-element-name/-/is-potential-custom-element-name-1.0.1.tgz",
++      "integrity": "sha512-bCYeRA2rVibKZd+s2625gGnGF/t7DSqDs4dP7CrLA1m7jKWz6pps0LpYLJN8Q64HtmPKJ1hrN3nzPNKFEKOUiQ==",
++      "dev": true,
++      "license": "MIT"
++    },
++    "node_modules/jsdom": {
++      "version": "31.3.0",
++      "resolved": "https://registry.npmmirror.com/jsdom/-/jsdom-31.3.0.tgz",
++      "integrity": "sha512-hyf2HAV7ephSEDFJmJDEgNqPb303dTULcAgSJWnbNMzSd1Rcaj/CNZ6NUKnA3b59WvlMnq4jufTJ1x9TNY1fmQ==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "@exodus/bytes": "^1.16.0",
++        "bcp-47": "^3.0.1",
++        "bcp-47-match": "^3.0.0",
++        "character-entities": "^2.0.2",
++        "data-urls": "^8.0.0",
++        "decimal.js": "^10.6.0",
++        "html-encoding-sniffer": "^7.0.0",
++        "is-potential-custom-element-name": "^1.0.1",
++        "lru-cache": "^11.6.0",
++        "parse5": "^8.1.1",
++        "parse5-parser-stream": "^8.1.1",
++        "saxes": "^6.0.0",
++        "tough-cookie": "^6.1.1",
++        "undici": "^8.14.1",
++        "w3c-xmlserializer": "^6.0.0",
++        "webidl-conversions": "^8.0.1",
++        "whatwg-mimetype": "^5.0.0",
++        "whatwg-url": "^17.3.2",
++        "xml-name-validator": "^5.0.0"
++      },
++      "engines": {
++        "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
++      },
++      "peerDependencies": {
++        "@napi-rs/canvas": "^1.0.13"
++      },
++      "peerDependenciesMeta": {
++        "@napi-rs/canvas": {
++          "optional": true
++        }
++      }
++    },
++    "node_modules/lru-cache": {
++      "version": "11.6.3",
++      "resolved": "https://registry.npmmirror.com/lru-cache/-/lru-cache-11.6.3.tgz",
++      "integrity": "sha512-bRx0MIfLd1NVOLmgnbTRw81pAj6UkXquFg2M3n6e2f8Bsw2C3Woh0gNMIgYdeZ8pbiPCEGAMBC1iy1FOjVLosg==",
++      "dev": true,
++      "license": "BlueOak-1.0.0",
++      "engines": {
++        "node": "20 || >=22"
++      }
++    },
+     "node_modules/moment": {
+       "version": "2.31.0",
+       "resolved": "https://registry.npmjs.org/moment/-/moment-2.31.0.tgz",
+@@ -641,6 +838,55 @@
+         "@codemirror/view": "6.43.13"
+       }
+     },
++    "node_modules/parse5": {
++      "version": "8.1.1",
++      "resolved": "https://registry.npmmirror.com/parse5/-/parse5-8.1.1.tgz",
++      "integrity": "sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "entities": "^9.0.0"
++      },
++      "funding": {
++        "url": "https://github.com/inikulin/parse5?sponsor=1"
++      }
++    },
++    "node_modules/parse5-parser-stream": {
++      "version": "8.1.1",
++      "resolved": "https://registry.npmmirror.com/parse5-parser-stream/-/parse5-parser-stream-8.1.1.tgz",
++      "integrity": "sha512-hMcVbbUJcQmP8rURWUdYrT1flRiBiBVjq/RYGguJpDUgIXSqdYKlE0CxthmdMWoSlBAuL5bUBa73g0pttSy7Hw==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "parse5": "^8.1.1"
++      },
++      "funding": {
++        "url": "https://github.com/inikulin/parse5?sponsor=1"
++      }
++    },
++    "node_modules/punycode": {
++      "version": "2.3.1",
++      "resolved": "https://registry.npmmirror.com/punycode/-/punycode-2.3.1.tgz",
++      "integrity": "sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">=6"
++      }
++    },
++    "node_modules/saxes": {
++      "version": "6.0.0",
++      "resolved": "https://registry.npmmirror.com/saxes/-/saxes-6.0.0.tgz",
++      "integrity": "sha512-xAg7SOnEhrm5zI3puOOKyy1OMcMlIJZYNJY7xLBwSze0UjhPLnWfj2GF2EpT0jmzaJKIWKHLsaSSajf35bcYnA==",
++      "dev": true,
++      "license": "ISC",
++      "dependencies": {
++        "xmlchars": "^2.2.0"
++      },
++      "engines": {
++        "node": ">=v12.22.7"
++      }
++    },
+     "node_modules/style-mod": {
+       "version": "4.1.4",
+       "resolved": "https://registry.npmjs.org/style-mod/-/style-mod-4.1.4.tgz",
+@@ -648,6 +894,52 @@
+       "dev": true,
+       "license": "MIT"
+     },
++    "node_modules/tldts": {
++      "version": "7.6.10",
++      "resolved": "https://registry.npmmirror.com/tldts/-/tldts-7.6.10.tgz",
++      "integrity": "sha512-wtF8fVtodOhD/V/JmDIE9HrE1y6tTaLWlCQXHiJ3C7dMEMQqd6QPVMnY4zHlYaLwHZ27vrNSMkb2HAGgPobH7Q==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "tldts-core": "^7.6.10"
++      },
++      "bin": {
++        "tldts": "bin/cli.js"
++      }
++    },
++    "node_modules/tldts-core": {
++      "version": "7.6.10",
++      "resolved": "https://registry.npmmirror.com/tldts-core/-/tldts-core-7.6.10.tgz",
++      "integrity": "sha512-vzgx1/xfJPXPeq9CsQn1iWvAAlwRiMuy62EXUNo8Sxgb5T2BHKhSt0uFLmx0OCTIECZS5qwaRz1IdolM4UneRA==",
++      "dev": true,
++      "license": "MIT"
++    },
++    "node_modules/tough-cookie": {
++      "version": "6.1.1",
++      "resolved": "https://registry.npmmirror.com/tough-cookie/-/tough-cookie-6.1.1.tgz",
++      "integrity": "sha512-rc1lW5ADTz0l5vDXcz/9SU9ud2n5c3eNyDHOaQjf1Qxiu6F4s/DcyCDRsRQ1E2jrgxrS9ig3WhK50nZtuoQ0Dw==",
++      "dev": true,
++      "license": "BSD-3-Clause",
++      "dependencies": {
++        "tldts": "^7.0.5"
++      },
++      "engines": {
++        "node": ">=16"
++      }
++    },
++    "node_modules/tr46": {
++      "version": "7.0.0",
++      "resolved": "https://registry.npmmirror.com/tr46/-/tr46-7.0.0.tgz",
++      "integrity": "sha512-BcDSDW+SIGWVOns1Zm6Yg91q9AEj7eaID0QDY9oIqJD1A8dscNwMcl9Sms2DeuWCNov1X0/oXanHGYQBSLwZsg==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "punycode": "^2.3.1"
++      },
++      "engines": {
++        "node": "^22.14.0 || >=24.0.0"
++      }
++    },
+     "node_modules/tslib": {
+       "version": "2.9.1",
+       "resolved": "https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz",
+@@ -669,6 +961,16 @@
+         "node": ">=14.17"
+       }
+     },
++    "node_modules/undici": {
++      "version": "8.14.1",
++      "resolved": "https://registry.npmmirror.com/undici/-/undici-8.14.1.tgz",
++      "integrity": "sha512-mZ8eZekRw1Cv94xAigmXNwZJqvLz8VSt4w61TYkf61twqjTMog818vNzOIbnnuUeyWE5VrKQHG3607WVwRHEGQ==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">=22.19.0"
++      }
++    },
+     "node_modules/undici-types": {
+       "version": "6.21.0",
+       "resolved": "https://registry.npmjs.org/undici-types/-/undici-types-6.21.0.tgz",
+@@ -682,6 +984,71 @@
+       "integrity": "sha512-dpojBhNsCNN7T82Tm7k26A6G9ML3NkhDsnw9n/eoxSRlVBB4CEtIQ/KTCLI2Fwf3ataSXRhYFkQi3SlnFwPvPQ==",
+       "dev": true,
+       "license": "MIT"
++    },
++    "node_modules/w3c-xmlserializer": {
++      "version": "6.0.0",
++      "resolved": "https://registry.npmmirror.com/w3c-xmlserializer/-/w3c-xmlserializer-6.0.0.tgz",
++      "integrity": "sha512-4Nsy8K5Tr6SPDH9jhKJOHf7ChDrc1zufZTVSF7x72hwuEXBqxqk9G6cK+K2NRUtB3iELRJqjXb4JPDMBjMTl2Q==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "xml-name-validator": "^5.0.0"
++      },
++      "engines": {
++        "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
++      }
++    },
++    "node_modules/webidl-conversions": {
++      "version": "8.0.1",
++      "resolved": "https://registry.npmmirror.com/webidl-conversions/-/webidl-conversions-8.0.1.tgz",
++      "integrity": "sha512-BMhLD/Sw+GbJC21C/UgyaZX41nPt8bUTg+jWyDeg7e7YN4xOM05YPSIXceACnXVtqyEw/LMClUQMtMZ+PGGpqQ==",
++      "dev": true,
++      "license": "BSD-2-Clause",
++      "engines": {
++        "node": ">=20"
++      }
++    },
++    "node_modules/whatwg-mimetype": {
++      "version": "5.0.0",
++      "resolved": "https://registry.npmmirror.com/whatwg-mimetype/-/whatwg-mimetype-5.0.0.tgz",
++      "integrity": "sha512-sXcNcHOC51uPGF0P/D4NVtrkjSU2fNsm9iog4ZvZJsL3rjoDAzXZhkm2MWt1y+PUdggKAYVoMAIYcs78wJ51Cw==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">=20"
++      }
++    },
++    "node_modules/whatwg-url": {
++      "version": "17.3.2",
++      "resolved": "https://registry.npmmirror.com/whatwg-url/-/whatwg-url-17.3.2.tgz",
++      "integrity": "sha512-geKklwTwLAni5atRuPoIyfEM4UnKir8/tK6UuloFwdtsZzf/7AHzqlKg0CAuY+ofhevq26WEub66RWVn9TTAAg==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "@exodus/bytes": "^1.16.0",
++        "tr46": "^7.0.0",
++        "webidl-conversions": "^8.0.1"
++      },
++      "engines": {
++        "node": "^22.14.0 || >=24.0.0"
++      }
++    },
++    "node_modules/xml-name-validator": {
++      "version": "5.0.0",
++      "resolved": "https://registry.npmmirror.com/xml-name-validator/-/xml-name-validator-5.0.0.tgz",
++      "integrity": "sha512-EvGK8EJ3DhaHfbRlETOWAS5pO9MZITeauHKJyb8wyajUfQUenkIg2MvLDTZ4T/TgIcm3HU0TFBgWWboAZ30UHg==",
++      "dev": true,
++      "license": "Apache-2.0",
++      "engines": {
++        "node": ">=18"
++      }
++    },
++    "node_modules/xmlchars": {
++      "version": "2.2.0",
++      "resolved": "https://registry.npmmirror.com/xmlchars/-/xmlchars-2.2.0.tgz",
++      "integrity": "sha512-JZnDKK8B0RCDw84FNdDAIpZK+JuJw+s7Lz8nksI7SIuU3UXJJslUthsi+uWBUYOwPFwW7W7PRLRfUKpxjtjFCw==",
++      "dev": true,
++      "license": "MIT"
+     }
+   }
+ }
+diff --git a/package.json b/package.json
+index 2f6cebc..10610e4 100644
+--- a/package.json
++++ b/package.json
+@@ -6,7 +6,7 @@
+   "scripts": {
+     "dev": "node esbuild.config.mjs",
+     "build": "node esbuild.config.mjs production",
+-    "test": "esbuild test/core.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-core-test.cjs && node /tmp/lenscript-core-test.cjs && esbuild test/outline.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-outline-test.cjs && node /tmp/lenscript-outline-test.cjs && esbuild test/format.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-format-test.cjs && node /tmp/lenscript-format-test.cjs && esbuild test/mindmap.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-mm-test.cjs && node /tmp/lenscript-mm-test.cjs && esbuild test/tags.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-tags-test.cjs && node /tmp/lenscript-tags-test.cjs && esbuild test/dictionary.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-dict-test.cjs && node /tmp/lenscript-dict-test.cjs && esbuild test/omm-merge.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-merge-test.cjs && node /tmp/lenscript-merge-test.cjs && esbuild test/omm-body.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-body-test.cjs && node /tmp/lenscript-body-test.cjs && esbuild test/omm-vertical.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-vertical-test.cjs && node /tmp/lenscript-vertical-test.cjs && esbuild test/omm-annotations.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-anno-test.cjs && node /tmp/lenscript-anno-test.cjs && esbuild test/omm-float.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-float-test.cjs && node /tmp/lenscript-float-test.cjs && esbuild test/omm-list-depth.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-listdepth-test.cjs && node /tmp/lenscript-listdepth-test.cjs && esbuild test/omm-merge-node.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-mergenode-test.cjs && node /tmp/lenscript-mergenode-test.cjs && esbuild test/omm-task.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-task-test.cjs && node /tmp/lenscript-task-test.cjs && esbuild test/omm-script-marker.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-scriptmarker-test.cjs && node /tmp/lenscript-scriptmarker-test.cjs && esbuild test/omm-box-spacing.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-boxspacing-test.cjs && node /tmp/lenscript-boxspacing-test.cjs"
++    "test": "esbuild test/core.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-core-test.cjs && node /tmp/lenscript-core-test.cjs && esbuild test/outline.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-outline-test.cjs && node /tmp/lenscript-outline-test.cjs && esbuild test/format.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-format-test.cjs && node /tmp/lenscript-format-test.cjs && esbuild test/mindmap.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-mm-test.cjs && node /tmp/lenscript-mm-test.cjs && esbuild test/tags.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-tags-test.cjs && node /tmp/lenscript-tags-test.cjs && esbuild test/dictionary.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-dict-test.cjs && node /tmp/lenscript-dict-test.cjs && esbuild test/omm-merge.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-merge-test.cjs && node /tmp/lenscript-merge-test.cjs && esbuild test/omm-body.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-body-test.cjs && node /tmp/lenscript-body-test.cjs && esbuild test/omm-vertical.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-vertical-test.cjs && node /tmp/lenscript-vertical-test.cjs && esbuild test/omm-annotations.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-anno-test.cjs && node /tmp/lenscript-anno-test.cjs && esbuild test/omm-float.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-float-test.cjs && node /tmp/lenscript-float-test.cjs && esbuild test/omm-list-depth.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-listdepth-test.cjs && node /tmp/lenscript-listdepth-test.cjs && esbuild test/omm-merge-node.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-mergenode-test.cjs && node /tmp/lenscript-mergenode-test.cjs && esbuild test/omm-task.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-task-test.cjs && node /tmp/lenscript-task-test.cjs && esbuild test/omm-script-marker.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-scriptmarker-test.cjs && node /tmp/lenscript-scriptmarker-test.cjs && esbuild test/omm-box-spacing.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-boxspacing-test.cjs && node /tmp/lenscript-boxspacing-test.cjs && esbuild test/nboard.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-nboard-test.cjs && node /tmp/lenscript-nboard-test.cjs && esbuild test/omm-keyboard.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/lenscript-keyboard-test.cjs && node /tmp/lenscript-keyboard-test.cjs && esbuild test/regression.test.ts --bundle --platform=node --format=cjs --alias:obsidian=./test/stubs/obsidian.ts --outfile=/tmp/lenscript-regression-test.cjs && node /tmp/lenscript-regression-test.cjs && esbuild test/dom.test.ts --bundle --platform=node --format=cjs --alias:obsidian=./test/stubs/obsidian.ts --external:jsdom --outfile=node_modules/.cache/lenscript-dom-test.cjs && node node_modules/.cache/lenscript-dom-test.cjs"
+   },
+   "keywords": [
+     "obsidian",
+@@ -21,6 +21,7 @@
+     "@types/node": "^20.11.0",
+     "builtin-modules": "3.3.0",
+     "esbuild": "0.24.0",
++    "jsdom": "^31.3.0",
+     "obsidian": "^1.7.7",
+     "tslib": "^2.6.3",
+     "typescript": "^5.3.3"
+diff --git a/src/core/outline.ts b/src/core/outline.ts
+index 59e835d..d1a7543 100644
+--- a/src/core/outline.ts
++++ b/src/core/outline.ts
+@@ -12,6 +12,7 @@
+ 
+ import {
+   findBlockAtLine,
++  generateBlockId,
+   splitBlocks,
+   type BlockKind,
+   type DocBlock,
+@@ -247,6 +248,16 @@ export function reparent(
+ 
+   if (!newParent) return { ok: false, reason: `未找到新父节点 ${newParentId}` }
+ 
++  // Markdown 里标题只能嵌套在标题下：挂到 marker / 段落节点下无法写成合法层级，
++  // 回写后会被解析成别的结构，因此这里直接拒绝。
++  if (
++    node.kind === "heading" &&
++    newParent.id !== "root" &&
++    newParent.kind !== "heading"
++  ) {
++    return { ok: false, reason: "标题只能挂在标题下" }
++  }
++
+   // 先 detach
+   if (node.parentId) detach(node, roots)
+   else {
+@@ -263,26 +274,32 @@ export function reparent(
+   newParent.children.splice(insertAt, 0, node)
+   node.parentId = newParent.id === "root" ? undefined : newParent.id
+ 
+-  // 更新 level（heading 深度保持自己的相对差；marker/普通块深度 = 父深度 + 1）
++  // 更新 level：heading 按新父节点整体平移（保留子树内部相对差），
++  // 其它块一律 = 父节点深度 + 1。
++  // 不平移的话，把 `# A` 拖到另一个 `# B` 下，回写后仍是 `# A`，
++  // 重新解析会变成兄弟而不是子节点——拖拽结果看起来「没生效」。
++  if (node.kind === "heading") {
++    const targetLevel =
++      newParent.id === "root" ? 1 : Math.max(1, (newParent.level ?? 0) + 1)
++    const delta = targetLevel - node.level
++    if (delta !== 0) shiftHeadingLevels(node, delta)
++  }
+   fixLevels(node, newParent.id === "root" ? 0 : (newParent.level ?? 0))
+   computeDepth(roots)
+ 
+   return { ok: true, tree: roots }
+ }
+ 
+-function fixLevels(node: OutlineNode, parentLevel: number): void {
+-  // heading 块的 level = 父 heading 深度 + heading 自身层级差
+-  // 非 heading 块的 level = parentLevel + 1
++function shiftHeadingLevels(node: OutlineNode, delta: number): void {
+   if (node.kind === "heading") {
+-    // 保持 heading 的相对深度；但如果父非 heading，则用父 heading 深度 + 自身层级
+-    // 简化：heading level = 自己原来的 heading level（由原文定），但不能小于父 heading level
+-    // 更简化：保留 heading level 原值
+-  } else {
+-    node.level = parentLevel + 1
+-  }
+-  for (const c of node.children) {
+-    fixLevels(c, node.kind === "heading" ? node.level : node.level)
++    node.level = Math.max(1, Math.min(6, node.level + delta))
+   }
++  for (const c of node.children) shiftHeadingLevels(c, delta)
++}
++
++function fixLevels(node: OutlineNode, parentLevel: number): void {
++  if (node.kind !== "heading") node.level = parentLevel + 1
++  for (const c of node.children) fixLevels(c, node.level)
+ }
+ 
+ /** 在 parent 下新增一个 marker/段落节点（纯 UI 侧新增，无 Markdown 源） */
+@@ -339,104 +356,116 @@ export function removeNode(
+ // Markdown 反写
+ // =========================================================================
+ 
+-interface SerializeCtx {
+-  lines: string[]
+-  blocks: DocBlock[]
+-  /** 新的块 ID 映射：旧 ID → 新 ID（当旧 ID 冲突时生成新的） */
+-  idRewrites: Map<string, string>
+-  nextLine: number
+-  /** 下一个 heading 深度 */
+-  nextHeadingDepth: number
+-  /** 下一个非 heading 缩进（基于父 heading level） */
+-  nonHeadingDepth: number
+-}
+-
+-function escapeForId(s: string): string {
+-  return s.replace(/[^a-zA-Z0-9-]/g, "-").slice(0, 24)
+-}
++/** Obsidian 的块 ID 只允许字母、数字、连字符。 */
++const VALID_BLOCK_ID = /^[A-Za-z0-9-]+$/
+ 
+ /**
+  * 把 OutlineNode 树序列化为 Markdown 文本。
+- * heading 块按 depth 输出 `# *depth* 标题`；
+- * marker 块输出 marker 原文 + 正文；
+- * 普通段落输出原文；
+- * 每块末尾补 `^id`（沿用原块 ID；自定义块生成新 ID）。
++ *
++ * - heading 按节点 level 输出 `#…`；
++ * - marker / 列表 / 引用 / 段落尽量沿用原文（改过文字时才重建前缀）；
++ * - 每块末尾补合法且稳定的 `^id`：优先沿用原块 ID，缺失时按内容生成，
++ *   保证「回写」可以反复执行而不累积 `^h:1:0 ^h:1:0` 这类非法尾巴；
++ * - frontmatter / 代码块 / 表格不是 OutlineNode，但必须原样保留，
++ *   否则「回写」会把它们整块删掉。
+  */
+ export function serializeTree(
+   roots: OutlineNode[],
+   originalMarkdown?: string,
+ ): string {
+   const blocks = originalMarkdown ? splitBlocks(originalMarkdown) : []
+-  const ctx: SerializeCtx = {
+-    lines: [],
+-    blocks,
+-    idRewrites: new Map(),
+-    nextLine: 0,
+-    nextHeadingDepth: 0,
+-    nonHeadingDepth: 0,
++  const used = new Set<string>()
++  for (const block of blocks) {
++    if (block.blockId) used.add(block.blockId)
+   }
+ 
+-  const walk = (node: OutlineNode) => {
+-    const headingDepth = node.kind === "heading" ? node.level : ctx.nonHeadingDepth + 1
+-
+-    if (node.kind === "heading") {
+-      ctx.nextHeadingDepth = headingDepth
+-      ctx.nonHeadingDepth = headingDepth
++  // 不参与大纲树的块：按原行号插回，避免静默丢内容。
++  const specials = blocks.filter(
++    (b) => b.kind === "frontmatter" || b.kind === "code" || b.kind === "table",
++  )
++  let specialIndex = 0
++  const lines: string[] = []
++
++  const flushSpecialsBefore = (line: number): void => {
++    while (
++      specialIndex < specials.length &&
++      specials[specialIndex]!.startLine < line
++    ) {
++      const special = specials[specialIndex++]!
++      lines.push(...special.raw.split("\n"))
++      lines.push("")
+     }
++  }
+ 
++  const nextId = (block: DocBlock | undefined, node: OutlineNode): string => {
++    if (block?.blockId && VALID_BLOCK_ID.test(block.blockId)) return block.blockId
++    if (!block && VALID_BLOCK_ID.test(node.id) && !used.has(node.id)) return node.id
++    return generateBlockId(
++      block
++        ? `${block.kind}:${block.index}:${block.fingerprint}`
++        : `${node.kind}:${node.label}:${node.startLine}`,
++      used,
++    )
++  }
++
++  const walk = (node: OutlineNode): void => {
+     const block = node.blockIndex >= 0 ? blocks[node.blockIndex] : undefined
++    if (block) flushSpecialsBefore(block.startLine)
++
++    const depth =
++      node.kind === "heading"
++        ? Math.max(1, Math.min(6, node.level || 1))
++        : 1
+ 
+     let line = ""
+     if (node.kind === "heading") {
+-      line = `${"#".repeat(headingDepth)} ${node.text || ""}`
++      line = `${"#".repeat(depth)} ${node.text || ""}`
+     } else if (block) {
+-      // 有原块的：尽量保留原文（marker 缩进等），只做深度调整
+-      line = reconstructBlockLine(node, block, headingDepth)
++      line = reconstructBlockLine(node, block)
+     } else {
+-      // 自定义节点
+-      line = node.label
+-    }
+-
+-    let usedId = node.id
+-    // 自定义节点没有真的块 ID
+-    if (node.blockIndex < 0) {
+-      usedId = `ls-${escapeForId(node.label || "custom")}-${Math.floor(Math.random() * 1000)}`
++      // 自定义节点没有 Markdown 源，直接按标签写一行
++      line = node.text || node.label
+     }
+ 
+-    line = `${line} ^${usedId}`
+-    ctx.lines.push(line)
++    const id = nextId(block, node)
++    used.add(id)
++    lines.push(`${line} ^${id}`)
+ 
+-    for (const child of node.children) {
+-      walk(child)
+-    }
++    for (const child of node.children) walk(child)
+ 
+     // 块间空行
+-    ctx.lines.push("")
+-
+-    if (node.kind === "heading") {
+-      ctx.nonHeadingDepth = headingDepth
+-    }
++    lines.push("")
+   }
+ 
+   for (const root of roots) walk(root)
++  flushSpecialsBefore(Number.POSITIVE_INFINITY)
+ 
+   // 去掉末尾的多余空行
+-  while (ctx.lines.length && ctx.lines[ctx.lines.length - 1] === "") {
+-    ctx.lines.pop()
+-  }
++  while (lines.length && lines[lines.length - 1] === "") lines.pop()
+ 
+-  return ctx.lines.join("\n")
++  return lines.join("\n")
+ }
+ 
+-function reconstructBlockLine(
+-  node: OutlineNode,
+-  block: DocBlock,
+-  headingDepth: number,
+-): string {
+-  if (block.markerRaw) {
+-    return `${block.markerRaw} ${node.text}`
++function reconstructBlockLine(node: OutlineNode, block: DocBlock): string {
++  // 文字没改：直接用原块原文，列表符号、引用前缀、缩进、多行正文全都保住
++  if (node.text === block.text) return block.raw
++
++  if (block.markerRaw) return `${block.markerRaw} ${node.text}`
++
++  if (block.kind === "quote") {
++    return node.text
++      .split("\n")
++      .map((line) => `> ${line}`)
++      .join("\n")
++  }
++
++  if (block.kind === "list") {
++    const prefix = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)/.exec(
++      block.raw.split("\n")[0] ?? "",
++    )
++    if (prefix) return `${prefix[1]}${prefix[2]} ${node.text}`
+   }
+-  // 列表项 / 引用 / 表格等复杂块先降级处理（第一版不重排列表层级）
++
+   return node.text || block.text
+ }
+ 
+diff --git a/src/editor/OutlineRail.ts b/src/editor/OutlineRail.ts
+index 2ef72c8..5320709 100644
+--- a/src/editor/OutlineRail.ts
++++ b/src/editor/OutlineRail.ts
+@@ -164,6 +164,12 @@ class OutlineRail {
+     e.stopPropagation()
+     this.collapse()
+   }
++  /** 光标移动（不产生编辑）时同步高亮当前章节刻度。 */
++  private readonly onSelectionChange = (): void => {
++    const anchor = document.getSelection()?.anchorNode
++    if (!anchor || !this.view.contentEl.contains(anchor)) return
++    this.updateActive()
++  }
+ 
+   constructor(app: App, view: MarkdownView, settings: RailSettings) {
+     this.app = app
+@@ -178,22 +184,40 @@ class OutlineRail {
+     host.addClass("ls-rail-host")
+ 
+     this.el = host.createDiv({ cls: "ls-rail" })
++    this.el.setAttribute("role", "region")
++    this.el.setAttribute("aria-label", "大纲导轨")
++
+     this.listEl = this.el.createDiv({ cls: "ls-rail-list" })
++    // 刻度本身只服务鼠标悬停；键盘用户从这里按回车展开完整大纲
++    this.listEl.tabIndex = -1
++    this.listEl.setAttribute("role", "button")
++    this.listEl.setAttribute("aria-label", "大纲导轨：按回车展开")
++    this.listEl.setAttribute("aria-expanded", "false")
++    this.listEl.addEventListener("keydown", (e) => {
++      if (e.key !== "Enter" && e.key !== " ") return
++      e.preventDefault()
++      this.expand(true, true)
++    })
+ 
+     this.previewEl = this.el.createDiv({ cls: "ls-rail-preview" })
++    this.previewEl.setAttribute("aria-hidden", "true")
+     this.previewTitle = this.previewEl.createDiv({ cls: "ls-rail-preview-title" })
+     this.previewBody = this.previewEl.createDiv({ cls: "ls-rail-preview-body" })
+ 
+     this.panelEl = this.el.createDiv({ cls: "ls-rail-panel" })
++    this.panelEl.setAttribute("aria-hidden", "true")
+     const head = this.panelEl.createDiv({ cls: "ls-rail-panel-head" })
+     head.setText("大纲")
+     this.panelListEl = this.panelEl.createDiv({ cls: "ls-rail-panel-list" })
++    this.panelListEl.setAttribute("role", "tree")
++    this.panelListEl.setAttribute("aria-label", "大纲")
+ 
+     this.el.addEventListener("mousemove", (e) => this.onMouseMove(e))
+     this.el.addEventListener("mouseleave", () => this.onLeave())
+     this.panelEl.addEventListener("mouseenter", () => this.cancelClose())
+     this.panelEl.addEventListener("mouseleave", () => this.onLeave())
+     this.el.addEventListener("click", () => this.pinIfNeeded())
++    document.addEventListener("selectionchange", this.onSelectionChange)
+ 
+     this.applySettings(this.settings)
+     this.rebuild()
+@@ -206,6 +230,7 @@ class OutlineRail {
+     if (this.waveRaf) cancelAnimationFrame(this.waveRaf)
+     this.detachScroll()
+     document.removeEventListener("keydown", this.onDocKey, true)
++    document.removeEventListener("selectionchange", this.onSelectionChange)
+     this.el?.remove()
+     this.view.contentEl?.removeClass("ls-rail-host")
+   }
+@@ -258,17 +283,19 @@ class OutlineRail {
+     this.ticks = []
+     const visible = this.headings.length >= this.settings.minHeadings
+     this.el.toggleClass("ls-rail-empty", !visible)
++    this.listEl.tabIndex = visible ? 0 : -1
+     if (!visible) return
+ 
+-    const minLevel = this.headings.reduce((m, h) => Math.min(m, h.level), 6)
+     for (const h of this.headings) {
+       const tick = this.listEl.createDiv({ cls: "ls-rail-item" })
+       tick.dataset.index = String(h.index)
++      // 刻度只为鼠标悬停服务；完整大纲面板才是键盘 / 读屏入口
++      tick.setAttribute("aria-hidden", "true")
++      tick.title = h.text
+       const dash = tick.createDiv({ cls: "ls-rail-tick" })
+       // 静息时所有刻度统一 12×2，与 gogoga-outline 一致；层级只影响面板缩进
+       dash.style.width = "12px"
+       dash.style.height = "2px"
+-      void minLevel
+       tick.addEventListener("click", (e) => {
+         e.stopPropagation()
+         this.jumpTo(h.node)
+@@ -317,18 +344,36 @@ class OutlineRail {
+       stack.push(h.index)
+ 
+       const row = this.panelListEl.createDiv({ cls: "ls-rail-row" })
++      row.dataset.index = String(h.index)
+       row.dataset.depth = String(Math.min(depth, 3))
+       row.style.paddingInlineStart = `${8 + depth * 14}px`
+       row.style.setProperty("--ls-row-delay", `${Math.min(shown, 12) * 16}ms`)
+       row.setText(h.text)
++      row.setAttribute("role", "treeitem")
++      row.setAttribute("aria-level", String(Math.max(1, depth + 1)))
++      row.setAttribute("aria-label", h.text)
++      row.tabIndex = -1
+       row.addEventListener("click", (e) => {
+         e.stopPropagation()
+         this.jumpTo(h.node)
+       })
+       row.addEventListener("mouseenter", () => this.setFocus(h.index))
++      row.addEventListener("keydown", (e) => {
++        if (e.key === "Enter" || e.key === " ") {
++          e.preventDefault()
++          this.jumpTo(h.node)
++        } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
++          e.preventDefault()
++          const step = e.key === "ArrowDown" ? 1 : -1
++          const next = this.rows[Math.max(0, Math.min(this.rows.length - 1, this.rows.indexOf(row) + step))]
++          next?.focus()
++          if (next) this.setFocus(Number(next.dataset.index ?? "-1"))
++        }
++      })
+       this.rows.push(row)
+       shown++
+     }
++    if (this.expanded) for (const row of this.rows) row.tabIndex = 0
+   }
+ 
+   // ============ 交互 ============
+@@ -436,22 +481,42 @@ class OutlineRail {
+     this.closeTimer = 0
+   }
+ 
+-  private expand(pinned: boolean): void {
++  /**
++   * @param pinned 打开后是否钉住（不因鼠标移出而自动收起）
++   * @param focusPanel 键盘展开时把焦点移进面板，鼠标 hover 展开时不要抢焦点
++   */
++  private expand(pinned: boolean, focusPanel = false): void {
+     if (this.headings.length < this.settings.minHeadings) return
+     this.cancelDwell()
+     this.cancelClose()
+     if (pinned) this.pinned = true
+-    if (this.expanded) return
++    if (this.expanded) {
++      if (focusPanel) this.focusRowAt(this.focusIndex >= 0 ? this.focusIndex : 0)
++      return
++    }
+     this.expanded = true
+     this.el.addClass("is-expanded")
++    this.listEl.setAttribute("aria-expanded", "true")
++    this.panelEl.setAttribute("aria-hidden", "false")
++    for (const row of this.rows) row.tabIndex = 0
+     this.previewEl.removeClass("is-visible")
+     const host = this.view.contentEl.getBoundingClientRect()
+     this.panelEl.style.maxHeight = `${Math.round(host.height * 0.8)}px`
+     const start = this.hoverIndex >= 0 ? this.hoverIndex : 0
+     this.setFocus(start)
++    if (focusPanel) {
++      const focused = this.focusRowAt(start)
++      if (focused) this.hoverIndex = start
++    }
+     document.addEventListener("keydown", this.onDocKey, true)
+   }
+ 
++  private focusRowAt(index: number): boolean {
++    const at = index >= 0 ? this.rows[index] : this.rows[0]
++    at?.focus()
++    return !!at
++  }
++
+   private collapse(): void {
+     this.cancelDwell()
+     this.cancelClose()
+@@ -459,11 +524,14 @@ class OutlineRail {
+     this.expanded = false
+     this.pinned = false
+     this.el.removeClass("is-expanded")
++    this.listEl.setAttribute("aria-expanded", "false")
++    this.panelEl.setAttribute("aria-hidden", "true")
++    for (const row of this.rows) row.tabIndex = -1
+     this.setFocus(-1)
+     document.removeEventListener("keydown", this.onDocKey, true)
+     if (this.panelEl.contains(document.activeElement)) {
+       document.activeElement instanceof HTMLElement && document.activeElement.blur()
+-      this.view.editor.focus()
++      this.listEl.focus()
+     }
+   }
+ 
+@@ -487,6 +555,7 @@ class OutlineRail {
+     editor.setCursor(pos)
+     editor.scrollIntoView({ from: pos, to: pos }, true)
+     editor.focus()
++    this.updateActive()
+     if (!this.settings.stayOpen) this.collapse()
+   }
+ 
+diff --git a/src/editor/scriptDecorations.ts b/src/editor/scriptDecorations.ts
+index c6e4b17..bb2079c 100644
+--- a/src/editor/scriptDecorations.ts
++++ b/src/editor/scriptDecorations.ts
+@@ -76,13 +76,18 @@ function buildDecorationsUnsafe(view: EditorView): DecorationSet {
+   const doc = view.state.doc
+   const tags = getTags()
+ 
+-  // 只处理可视区域，长文档不做全量扫描
++  // 只处理可视区域，长文档不做全量扫描。
++  // 同一个长行可能同时落在两个 visibleRange 里；重复加装饰会让 RangeSetBuilder
++  // 抛错，catch 之后整篇的标记装饰都会消失，所以用 lastFrom 去重。
++  let lastFrom = -1
+   for (const visible of view.visibleRanges) {
+     let lineNo = doc.lineAt(visible.from).number
+     const lastLine = doc.lineAt(visible.to).number
+ 
+     for (; lineNo <= lastLine; lineNo++) {
+       const line = doc.line(lineNo)
++      if (line.from <= lastFrom) continue
++      lastFrom = line.from
+       // 标题行允许写成 `## #s 场景名`：跳过标题前缀再匹配标签
+       const headingPrefix = line.text.match(/^(#{1,6}[ \t]+)/)?.[1].length ?? 0
+       const matched = matchTagAtLine(line.text.slice(headingPrefix), tags)
+diff --git a/src/omm/view/Canvas.ts b/src/omm/view/Canvas.ts
+index 9bc240e..f8cf8b9 100644
+--- a/src/omm/view/Canvas.ts
++++ b/src/omm/view/Canvas.ts
+@@ -77,7 +77,10 @@ export class Canvas {
+     this.viewport = host.createDiv({ cls: 'om-viewport' })
+     // 可聚焦：跳转到编辑器之后要把焦点收回来，M5 的快捷键也挂在这上面
+     this.viewport.tabIndex = -1
++    this.viewport.setAttribute('aria-label', '思维导图画布')
+     this.content = this.viewport.createDiv({ cls: 'om-content' })
++    this.content.setAttribute('role', 'tree')
++    this.content.setAttribute('aria-label', '思维导图节点')
+     this.marqueeEl = this.viewport.createDiv({ cls: 'om-marquee is-hidden' })
+ 
+     // 容器尺寸缓存下来，省得每次适应画布都去读 clientWidth（会触发重排）
+diff --git a/src/omm/view/Editor.ts b/src/omm/view/Editor.ts
+index c040542..77a801b 100644
+--- a/src/omm/view/Editor.ts
++++ b/src/omm/view/Editor.ts
+@@ -55,12 +55,14 @@ export class InlineEditor {
+ 
+     this.input.addEventListener('keydown', this.onKeyDown)
+     this.input.addEventListener('input', this.onInput)
++    this.input.addEventListener('compositionend', this.onCompositionEnd)
+     this.input.addEventListener('blur', this.onBlur)
+   }
+ 
+   destroy(): void {
+     this.input.removeEventListener('keydown', this.onKeyDown)
+     this.input.removeEventListener('input', this.onInput)
++    this.input.removeEventListener('compositionend', this.onCompositionEnd)
+     this.input.removeEventListener('blur', this.onBlur)
+     this.host.remove()
+   }
+@@ -135,8 +137,11 @@ export class InlineEditor {
+     }
+   }
+ 
+-  private readonly onInput = (): void => {
++  private readonly onInput = (event?: Event): void => {
+     if (!this.open) return
++    // 输入法组词期间绝不能改写 textContent / 选区：Chromium 会因此中断组词，
++    // 中文、日文用户会在候选阶段丢字。组词结束的 compositionend 会再补一次。
++    if ((event as InputEvent | undefined)?.isComposing) return
+     const text = this.text
+     // 粘贴进来的换行已经在 text 里被折掉了，DOM 也得跟着改，否则会多出一行高度
+     if ((this.input.textContent ?? '') !== text) {
+@@ -146,6 +151,10 @@ export class InlineEditor {
+     this.hooks.onInput(text)
+   }
+ 
++  private readonly onCompositionEnd = (): void => {
++    this.onInput()
++  }
++
+   private readonly onBlur = (): void => {
+     if (!this.open || this.closing) return
+     // 点到别处 = 确认。取消要按 Esc——用户打了半天字，默认丢掉太狠
+diff --git a/src/omm/view/NodeRenderer.ts b/src/omm/view/NodeRenderer.ts
+index fcc6bee..c1fde6f 100644
+--- a/src/omm/view/NodeRenderer.ts
++++ b/src/omm/view/NodeRenderer.ts
+@@ -53,6 +53,11 @@ interface Slot {
+   level: number
+   /** 上一次写的 marker 类型：null/undefined = 没写过 marker */
+   marker: string | null
++  /** 读屏属性缓存：只在真的变化时写 DOM。 */
++  ariaLabel: string | null
++  ariaLevel: number
++  ariaExpanded: boolean | null
++  ariaSelected: boolean | null
+ }
+ 
+ /** 视图注入的正文读取器。返回 null 表示这个节点当前不显示正文。 */
+@@ -248,6 +253,10 @@ export class NodeRenderer {
+       dropInto: false,
+       level: 0,
+       marker: null,
++      ariaLabel: null,
++      ariaLevel: 0,
++      ariaExpanded: null,
++      ariaSelected: null,
+     }
+   }
+ 
+@@ -269,6 +278,8 @@ export class NodeRenderer {
+     const box = host.createSpan({ cls: `om-task${task.checked ? ' is-checked' : ''}` })
+     box.setAttribute('role', 'checkbox')
+     box.setAttribute('aria-checked', String(task.checked))
++    // 复选框旁边就是任务文字，但读屏不会自动把它当名字，显式给一个。
++    box.setAttribute('aria-label', task.rest || '任务')
+     const body = host.createSpan({ cls: 'om-task-text' })
+     return NodeRenderer.renderInline(body, task.rest, terms)
+   }
+@@ -416,6 +427,31 @@ export class NodeRenderer {
+       }
+     }
+ 
++    // 读屏：节点本身不可 Tab 聚焦（键盘走画布的方向键），但树结构与名称要让
++    // 屏幕阅读器能读到；属性只在变化时写，拖拽重绘不会每帧碰 DOM。
++    if (slot.el.getAttribute("role") !== "treeitem") {
++      slot.el.setAttribute("role", "treeitem")
++    }
++    if (slot.ariaLabel !== titleText) {
++      slot.el.setAttribute("aria-label", titleText || "（空节点）")
++      slot.ariaLabel = titleText
++    }
++    const ariaLevel = Math.max(1, node.depth)
++    if (slot.ariaLevel !== ariaLevel) {
++      slot.el.setAttribute("aria-level", String(ariaLevel))
++      slot.ariaLevel = ariaLevel
++    }
++    const ariaExpanded = node.children.length > 0 ? !node.collapsed : null
++    if (slot.ariaExpanded !== ariaExpanded) {
++      if (ariaExpanded === null) slot.el.removeAttribute("aria-expanded")
++      else slot.el.setAttribute("aria-expanded", String(ariaExpanded))
++      slot.ariaExpanded = ariaExpanded
++    }
++    if (slot.ariaSelected !== selected) {
++      slot.el.setAttribute("aria-selected", String(selected))
++      slot.ariaSelected = selected
++    }
++
+     const transform = `translate(${box.x}px, ${box.y}px)`
+     // 三项一起写：都变了的时候（新节点、文字改动引起的重排）只碰一次 style
+     if (slot.transform !== transform || slot.w !== box.w || slot.h !== box.h) {
+diff --git a/src/views/BoardView.ts b/src/views/BoardView.ts
+index c1eb41b..09a2e64 100644
+--- a/src/views/BoardView.ts
++++ b/src/views/BoardView.ts
+@@ -202,6 +202,13 @@ export class LensBoardView extends FileView {
+     }
+     this.board = parsed.value
+     this.selectedId = null
++    this.selectedIds.clear()
++    this.connectFrom = null
++    this.editingCardId = null
++    // 撤销栈必须跟着文件清空：否则在 B 画布按 Ctrl+Z 会把 A 画布的快照
++    // 恢复进来并写盘，等于用另一份文件覆盖当前文件。
++    this.undoStack = []
++    this.redoStack = []
+     this.render()
+   }
+ 
+@@ -257,6 +264,8 @@ export class LensBoardView extends FileView {
+   }
+ 
+   private undo(): void {
++    // 只读模式下撤销同样会写盘，直接禁掉
++    if (this.readOnly) return
+     if (!this.board || !this.undoStack.length) {
+       new Notice("没有可撤销的操作")
+       return
+@@ -267,6 +276,7 @@ export class LensBoardView extends FileView {
+   }
+ 
+   private redo(): void {
++    if (this.readOnly) return
+     if (!this.board || !this.redoStack.length) {
+       new Notice("没有可重做的操作")
+       return
+@@ -350,6 +360,8 @@ export class LensBoardView extends FileView {
+       cls: `ls-board-canvas is-bg-${board.view.background}`,
+     })
+     canvas.tabIndex = 0
++    canvas.setAttribute("role", "application")
++    canvas.setAttribute("aria-label", "无限画布")
+     this.canvasEl = canvas
+ 
+     const world = canvas.createDiv({ cls: "ls-board-world" })
+@@ -515,6 +527,8 @@ export class LensBoardView extends FileView {
+     })
+     if (card.id === this.selectedId || this.selectedIds.has(card.id)) el.addClass("is-selected")
+     el.dataset.cardId = card.id
++    el.setAttribute("role", "group")
++    el.setAttribute("aria-label", this.cardTitle(card) || "卡片")
+     el.style.left = `${card.x}px`
+     el.style.top = `${card.y}px`
+     el.style.width = `${card.width}px`
+@@ -925,7 +939,9 @@ export class LensBoardView extends FileView {
+       const raw = subpath.replace(/^#/, "")
+       if (raw.startsWith("^")) {
+         const id = raw.slice(1)
+-        const at = all.findIndex((l) => new RegExp(`\\^${id}\\s*$`).test(l))
++        // 子路径来自文件内容，可能带正则元字符；不转义会抛异常或误匹配
++        const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
++        const at = all.findIndex((l) => new RegExp(`\\^${escaped}\\s*$`).test(l))
+         if (at >= 0) start = at
+       } else {
+         const wanted = raw.toLowerCase()
+diff --git a/src/views/NestMindView.ts b/src/views/NestMindView.ts
+index ea77df1..f6700fb 100644
+--- a/src/views/NestMindView.ts
++++ b/src/views/NestMindView.ts
+@@ -252,6 +252,8 @@ export class NestMindView extends FileView {
+ 
+     const canvas = this.contentEl.createDiv({ cls: "ls-nm-canvas" })
+     canvas.tabIndex = 0
++    canvas.setAttribute("role", "tree")
++    canvas.setAttribute("aria-label", "脑图")
+     this.canvasEl = canvas
+ 
+     const world = canvas.createDiv({ cls: "ls-nm-world" })
+@@ -310,12 +312,18 @@ export class NestMindView extends FileView {
+     if (node.id === this.mind?.rootId) el.addClass("is-root")
+     if (node.id === this.selectedId) el.addClass("is-selected")
+     if (node.collapsed) el.addClass("is-collapsed")
++    el.setAttribute("role", "treeitem")
++    el.setAttribute("aria-level", String(this.depthOf(node)))
++    el.setAttribute("aria-label", node.text || "空节点")
++    el.setAttribute("aria-selected", String(node.id === this.selectedId))
+ 
+     const hasChildren = mindChildren(this.mind!, node.id).length > 0
+     if (hasChildren) {
++      el.setAttribute("aria-expanded", String(!node.collapsed))
+       const toggle = el.createSpan({
+         cls: "ls-nm-toggle",
+         text: node.collapsed ? "▸" : "▾",
++        attr: { "aria-hidden": "true" },
+       })
+       toggle.title = node.collapsed ? "展开" : "折叠"
+       toggle.onclick = (e) => {
+@@ -411,11 +419,28 @@ export class NestMindView extends FileView {
+     window.addEventListener("pointercancel", onEnd)
+   }
+ 
++  /** 节点层级（根=1），用于 aria-level；数据是扁平表，沿 parentId 回溯。 */
++  private depthOf(node: MindNode): number {
++    let depth = 1
++    let parentId = node.parentId
++    const seen = new Set<string>()
++    while (parentId && !seen.has(parentId)) {
++      seen.add(parentId)
++      const parent = this.mind?.nodes.find((n) => n.id === parentId)
++      if (!parent) break
++      depth++
++      parentId = parent.parentId
++    }
++    return depth
++  }
++
+   private beginEdit(node: MindNode, el: HTMLElement): void {
+     if (this.editingId === node.id) return
+-    this.editingId = node.id
+     const textEl = el.querySelector<HTMLElement>(".ls-nm-text")
++    // 先确认能拿到文字元素，再记 editingId；否则会永久卡在「编辑中」，
++    // 之后 Delete / Tab / Enter 全部失效。
+     if (!textEl) return
++    this.editingId = node.id
+ 
+     const input = document.createElement("input")
+     input.className = "ls-nm-input"
+@@ -438,6 +463,8 @@ export class NestMindView extends FileView {
+       }
+       this.editingId = null
+       this.render()
++      // render() 重建了画布，焦点要收回来，键盘编辑链才接得上
++      this.canvasEl?.focus()
+     }
+ 
+     input.onkeydown = (e) => {
+diff --git a/src/views/OutlineStore.ts b/src/views/OutlineStore.ts
+index caf61de..d0918c7 100644
+--- a/src/views/OutlineStore.ts
++++ b/src/views/OutlineStore.ts
+@@ -73,6 +73,11 @@ export class OutlineStore {
+     }
+   }
+ 
++  /** 当前载入的文件路径；命令层用它确认大纲与目标文件是同一篇。 */
++  get filePath(): string | null {
++    return this.file?.path ?? null
++  }
++
+   /** 订阅变更，返回取消函数 */
+   onChange(fn: Listener): () => void {
+     this.listeners.push(fn)
+@@ -97,6 +102,10 @@ export class OutlineStore {
+ 
+   async load(file: TFile): Promise<void> {
+     this.file = file
++    // 换文件时先清空上一片的布局快照：节点 ID 可能相同（h:1:0 / b:3），
++    // 不清空会让 B 笔记继承 A 笔记的折叠与位置。
++    this.saved = []
++    this.extras = []
+     const md = await this.app.vault.read(file)
+     this.rebuildFromMarkdown(md, false)
+ 
+@@ -159,9 +168,10 @@ export class OutlineStore {
+     const flat = flattenAll(this.roots)
+     const node = flat.find((n) => n.id === nodeId)
+     removeNode(this.roots, nodeId)
+-    // 同步 saved：被移除节点的 saved node 也去掉
++    // 同步 saved：被移除节点及其整棵子树都去掉，避免下次加载变成「已消失节点」
+     if (node) {
+-      this.saved = this.saved.filter((s) => s.id !== nodeId)
++      const gone = new Set([nodeId, ...flattenAll(node.children).map((n) => n.id)])
++      this.saved = this.saved.filter((s) => !gone.has(s.id))
+     }
+     this.treeVersion++
+     this.scheduleSave()
+@@ -176,10 +186,8 @@ export class OutlineStore {
+   ): OutlineNode | null {
+     const node = addChildNode(this.roots, parentId, kind, label, marker)
+     if (!node) return null
+-    // 加到 saved 里
+-    this.saved.push({ id: node.id, custom: true, customText: label })
+-    if (node.parentId === "root") node.parentId = undefined
+-    this.extras.push(node)
++    // 节点已经在 roots 树里，serializeLayout 会把它写成 custom 条目；
++    // 再 push 到 extras / saved 会在 .lens.json 里留下重复项。
+     this.treeVersion++
+     this.scheduleSave()
+     this.emit("tree")
+@@ -193,8 +201,7 @@ export class OutlineStore {
+     const node = flat.find((n) => n.id === nodeId) ?? this.extras.find((n) => n.id === nodeId)
+     if (!node) return
+     node.collapsed = collapsed
+-    this.saved = this.saved.filter((s) => s.id !== nodeId)
+-    this.saved.push({ id: nodeId, collapsed })
++    this.patchSaved(nodeId, { collapsed })
+     this.layoutVersion++
+     this.scheduleSave()
+     this.emit("layout")
+@@ -206,13 +213,19 @@ export class OutlineStore {
+     if (!node) return
+     node.x = x
+     node.y = y
+-    this.saved = this.saved.filter((s) => s.id !== nodeId)
+-    this.saved.push({ id: nodeId, x, y })
++    this.patchSaved(nodeId, { x, y })
+     this.layoutVersion++
+     this.scheduleSave()
+     this.emit("layout")
+   }
+ 
++  /** 合并式更新 saved：折叠与坐标互不覆盖，也保留 custom / meta 等字段。 */
++  private patchSaved(nodeId: string, patch: Partial<SavedNode>): void {
++    const prev = this.saved.find((s) => s.id === nodeId)
++    this.saved = this.saved.filter((s) => s.id !== nodeId)
++    this.saved.push({ ...prev, ...patch, id: nodeId })
++  }
++
+   // ===== 持久化 =====
+ 
+   private scheduleSave(): void {
+@@ -224,12 +237,23 @@ export class OutlineStore {
+   async persist(): Promise<void> {
+     if (!this.file || !this.dirty) return
+     const path = this.sidecarPath()!
+-    const data: Record<string, unknown> = {
+-      version: SIDEBAR_VERSION,
+-      [SIDEBAR_KEY]: serializeLayout(this.roots, this.extras),
+-    }
+     try {
+       const existing = this.app.vault.getAbstractFileByPath(path)
++      // .lens.json 同时保存锚点引用（refs）。这里必须读旧内容再合并，
++      // 否则一次折叠就会把 refs 整块抹掉。
++      let data: Record<string, unknown> = {}
++      if (existing instanceof TFile) {
++        try {
++          const raw = JSON.parse(await this.app.vault.read(existing))
++          if (raw && typeof raw === "object" && !Array.isArray(raw)) {
++            data = raw as Record<string, unknown>
++          }
++        } catch {
++          // 旧文件不是合法 JSON：按空对象重建，至少不阻断本次保存
++        }
++      }
++      data.version = SIDEBAR_VERSION
++      data[SIDEBAR_KEY] = serializeLayout(this.roots, this.extras)
+       const content = JSON.stringify(data, null, 2)
+       if (existing instanceof TFile) {
+         await this.app.vault.modify(existing, content)
+diff --git a/src/views/ScriptOutlineView.ts b/src/views/ScriptOutlineView.ts
+index bf579cc..8104813 100644
+--- a/src/views/ScriptOutlineView.ts
++++ b/src/views/ScriptOutlineView.ts
+@@ -73,10 +73,20 @@ export class ScriptOutlineView extends ItemView {
+         const v = leaf?.view
+         if (v instanceof MarkdownView && v.file?.path === this.activeFile) {
+           this.trackEditorCursor(v)
++          this.markActiveRow()
+         }
+       }),
+     )
+ 
++    // Obsidian 的 Editor 抽象没有 cursor 事件；用 document 的 selectionchange
++    // 兜底，否则只有编辑内容时高亮才会动，纯移动光标不跟随。
++    this.registerDomEvent(document, "selectionchange", () => {
++      const view = this.markdownView()
++      const anchor = document.getSelection()?.anchorNode
++      if (!view || !anchor || !view.contentEl.contains(anchor)) return
++      this.markActiveRow()
++    })
++
+     const active = this.app.workspace.getActiveFile()
+     if (active) await this.openFile(active)
+     else this.showHint("打开一个 Markdown 文件开始创作")
+@@ -124,6 +134,8 @@ export class ScriptOutlineView extends ItemView {
+     }
+ 
+     const scroll = this.contentEl.createDiv({ cls: "ls-outline-scroll" })
++    scroll.setAttribute("role", "tree")
++    scroll.setAttribute("aria-label", "剧本大纲")
+     this.renderNodes(scroll, roots, 0)
+ 
+     const status = this.contentEl.createDiv({ cls: "ls-outline-status" })
+@@ -159,7 +171,15 @@ export class ScriptOutlineView extends ItemView {
+       if (node.collapsed) row.addClass("ls-collapsed")
+       if (i === visible.length - 1) row.addClass("is-last-child")
+ 
+-      const caret = row.createSpan({ cls: "ls-caret" })
++      // 键盘可达：行本身进 Tab 顺序，左右键折叠/展开，Enter 跳转。
++      row.tabIndex = 0
++      row.setAttribute("role", "treeitem")
++      row.setAttribute("aria-level", String(depth + 1))
++      if (hasChildren) {
++        row.setAttribute("aria-expanded", String(!node.collapsed))
++      }
++
++      const caret = row.createSpan({ cls: "ls-caret", attr: { "aria-hidden": "true" } })
+       if (hasChildren) {
+         caret.onclick = (e) => {
+           e.stopPropagation()
+@@ -195,6 +215,10 @@ export class ScriptOutlineView extends ItemView {
+       const display = splitAnnotations(leading ? leading.rest : node.text).text
+       label.setText(display || (node.kind === "heading" ? "(标题)" : "(空)"))
+       label.title = display
++      row.setAttribute(
++        "aria-label",
++        `${badgeText ? `${badgeText} ` : ""}${display || "空节点"}`,
++      )
+ 
+       row.onclick = () => {
+         this.jumpToLine(node.startLine)
+@@ -202,6 +226,30 @@ export class ScriptOutlineView extends ItemView {
+         this.onReveal?.(this.activeFile, node.startLine)
+       }
+ 
++      row.addEventListener("keydown", (e) => {
++        if (e.key === "Enter" || e.key === " ") {
++          e.preventDefault()
++          row.click()
++          return
++        }
++        if (e.key === "ArrowLeft" && hasChildren && !node.collapsed) {
++          e.preventDefault()
++          this.store.setCollapsed(node.id, true)
++          this.restoreFocus(node.id)
++          return
++        }
++        if (e.key === "ArrowRight" && hasChildren && node.collapsed) {
++          e.preventDefault()
++          this.store.setCollapsed(node.id, false)
++          this.restoreFocus(node.id)
++          return
++        }
++        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
++          e.preventDefault()
++          this.moveRowFocus(e.key === "ArrowDown" ? 1 : -1)
++        }
++      })
++
+       row.addEventListener("dragstart", (e) => {
+         e.dataTransfer!.setData("text/lenscript-node-id", node.id)
+         e.dataTransfer!.effectAllowed = "move"
+@@ -224,9 +272,9 @@ export class ScriptOutlineView extends ItemView {
+         if (!id || id === node.id) return
+         const ok = this.store.reparent(id, node.id)
+         if (!ok) {
+-          const parentRow = row.parentElement?.closest(".ls-outline-row") as HTMLElement | null
+-          const parentId = parentRow?.dataset?.id ?? "root"
+-          this.store.reparent(id, parentId, node.id)
++          // 落点不接受（例如把祖先拖进自己的后代）：退化为「插到目标节点的前面」。
++          // 行是平铺渲染的，DOM 上找不到父行，必须用节点自己的 parentId。
++          this.store.reparent(id, node.parentId ?? "root", node.id)
+         }
+       })
+ 
+@@ -327,7 +375,8 @@ export class ScriptOutlineView extends ItemView {
+   private markActiveRow(): void {
+     const view = this.markdownView()
+     const cursorLine = view?.editor?.getCursor()?.line ?? -1
+-    if (cursorLine === this.activeLine) return
++    // render() 会重建所有行；即使光标没动，也必须把 is-active 重新挂到新 DOM 上。
++    const changed = cursorLine !== this.activeLine
+     this.activeLine = cursorLine
+ 
+     // 清除旧 active
+@@ -349,7 +398,28 @@ export class ScriptOutlineView extends ItemView {
+     })
+     if (best) {
+       (best as HTMLElement).addClass("is-active")
+-      ;(best as HTMLElement).scrollIntoView({ block: "center", behavior: "smooth" })
++      if (changed) {
++        ;(best as HTMLElement).scrollIntoView({ block: "center", behavior: "smooth" })
++      }
+     }
+   }
++
++  /** 折叠/展开会整页重绘，重绘后把键盘焦点放回同一行。 */
++  private restoreFocus(nodeId: string): void {
++    window.setTimeout(() => {
++      const selector = `.ls-outline-row[data-id="${nodeId.replace(/"/g, '\\"')}"]`
++      this.contentEl.querySelector<HTMLElement>(selector)?.focus()
++    }, 0)
++  }
++
++  /** 上下键在相邻行之间移动焦点。 */
++  private moveRowFocus(delta: number): void {
++    const rows = Array.from(
++      this.contentEl.querySelectorAll<HTMLElement>(".ls-outline-row"),
++    )
++    if (!rows.length) return
++    const current = rows.indexOf(document.activeElement as HTMLElement)
++    const next = rows[Math.max(0, Math.min(rows.length - 1, current + delta))]
++    next?.focus()
++  }
+ }
+diff --git a/test/dom.test.ts b/test/dom.test.ts
+new file mode 100644
+index 0000000..e27f5a7
+--- /dev/null
++++ b/test/dom.test.ts
+@@ -0,0 +1,188 @@
++/**
++ * DOM 侧回归测试：阅读视图的剧本标记渲染、行内 Markdown 渲染与可访问性。
++ *
++ * 用 jsdom 造最小文档；不模拟 Obsidian 宿主，因此只覆盖纯 DOM 输出，
++ * 不覆盖 CodeMirror 装饰器、主题样式和真实阅读视图的排版。
++ */
++
++import assert from "node:assert/strict"
++import { JSDOM } from "jsdom"
++
++const dom = new JSDOM("<!doctype html><html><body></body></html>")
++const { window } = dom
++
++;(globalThis as unknown as Record<string, unknown>).window = window
++;(globalThis as unknown as Record<string, unknown>).document = window.document
++;(globalThis as unknown as Record<string, unknown>).Node = window.Node
++;(globalThis as unknown as Record<string, unknown>).HTMLElement = window.HTMLElement
++
++/** Obsidian 给 HTMLElement 加了一组构造辅助方法，jsdom 没有，这里补最小实现。 */
++function installDomHelpers(proto: HTMLElement): void {
++  const p = proto as unknown as Record<string, unknown>
++  p.empty = function (this: HTMLElement) {
++    this.textContent = ""
++    return this
++  }
++  p.setText = function (this: HTMLElement, text: string) {
++    this.textContent = text
++    return this
++  }
++  p.appendText = function (this: HTMLElement, text: string) {
++    this.appendChild(window.document.createTextNode(text))
++    return this
++  }
++  p.addClass = function (this: HTMLElement, ...classes: string[]) {
++    this.classList.add(...classes)
++    return this
++  }
++  p.removeClass = function (this: HTMLElement, ...classes: string[]) {
++    this.classList.remove(...classes)
++    return this
++  }
++  p.createEl = function (this: HTMLElement, tag: string, info?: unknown) {
++    const el = window.document.createElement(tag)
++    if (typeof info === "string") el.className = info
++    else if (info && typeof info === "object") {
++      const options = info as { cls?: string; text?: string; attr?: Record<string, string> }
++      if (options.cls) el.className = options.cls
++      if (options.text) el.textContent = options.text
++      for (const [key, value] of Object.entries(options.attr ?? {})) {
++        el.setAttribute(key, value)
++      }
++    }
++    this.appendChild(el)
++    return el
++  }
++  p.createDiv = function (this: HTMLElement, info?: unknown) {
++    return (this as unknown as { createEl: (tag: string, info?: unknown) => HTMLElement }).createEl(
++      "div",
++      info,
++    )
++  }
++  p.createSpan = function (this: HTMLElement, info?: unknown) {
++    return (this as unknown as { createEl: (tag: string, info?: unknown) => HTMLElement }).createEl(
++      "span",
++      info,
++    )
++  }
++}
++installDomHelpers(window.HTMLElement.prototype)
++
++import { scriptPostProcessor } from "../src/editor/scriptPostProcess"
++import { NodeRenderer } from "../src/omm/view/NodeRenderer"
++import { setTagConfig, getTags } from "../src/editor/tagRuntime"
++import { DEFAULT_TAG_SETTINGS, resolveTags } from "../src/core/tags"
++
++let passed = 0
++let failed = 0
++
++function test(name: string, fn: () => void): void {
++  try {
++    fn()
++    passed++
++    console.log(`  ok  ${name}`)
++  } catch (e) {
++    failed++
++    console.error(`FAIL  ${name}`)
++    console.error(e instanceof Error ? e.message : e)
++  }
++}
++
++function renderReadingView(html: string): HTMLElement {
++  const host = window.document.createElement("div")
++  host.innerHTML = html
++  scriptPostProcessor(host)
++  return host
++}
++
++console.log("reading view")
++
++test("普通文本段首 #s 渲染成「场景」徽章并给整行着色", () => {
++  const host = renderReadingView("<p>#s 便利店</p>")
++  const p = host.querySelector("p")!
++  assert.equal(p.querySelector(".ls-marker")!.textContent, "场景")
++  assert.ok(p.classList.contains("ls-block-s"))
++  assert.equal(p.textContent, "场景便利店")
++})
++
++test("Obsidian 把 #s 渲染成独立标签链接时同样替换", () => {
++  const host = renderReadingView('<p><a class="tag" href="#s">#s</a> 便利店</p>')
++  const p = host.querySelector("p")!
++  assert.equal(p.querySelector(".ls-marker")!.textContent, "场景")
++  assert.equal(p.textContent, "场景便利店")
++  assert.equal(p.querySelector("a"), null)
++})
++
++test("#dear 不是标签，原样保留", () => {
++  const host = renderReadingView("<p>#dear 不是标签</p>")
++  assert.equal(host.querySelector(".ls-marker"), null)
++  assert.equal(host.textContent, "#dear 不是标签")
++})
++
++test("非行首的 #s 不替换", () => {
++  const host = renderReadingView("<p>前面 #s 不是行首</p>")
++  assert.equal(host.querySelector(".ls-marker"), null)
++})
++
++test("标题与列表项里的 marker 也能替换", () => {
++  const heading = renderReadingView("<h2>#e 例子</h2>")
++  assert.equal(heading.querySelector(".ls-marker")!.textContent, "例子")
++  assert.ok(heading.querySelector("h2")!.classList.contains("ls-block-e"))
++
++  const list = renderReadingView("<ul><li>#a 动作</li></ul>")
++  assert.equal(list.querySelector(".ls-marker")!.textContent, "动作")
++})
++
++test("自定义标签与开关生效", () => {
++  setTagConfig({
++    ...DEFAULT_TAG_SETTINGS,
++    custom: [{ marker: "#o", label: "观点", color: "#123456", enabled: true }],
++  })
++  const host = renderReadingView("<p>#o 我的观点</p>")
++  assert.equal(host.querySelector(".ls-marker")!.textContent, "观点")
++
++  setTagConfig({ ...DEFAULT_TAG_SETTINGS, scriptEnabled: false })
++  const off = renderReadingView("<p>#s 便利店</p>")
++  assert.equal(off.querySelector(".ls-marker"), null)
++  setTagConfig(DEFAULT_TAG_SETTINGS)
++  assert.equal(getTags().some((t) => t.marker === "#s"), true)
++})
++
++console.log("inline markdown")
++
++test("行内 Markdown 渲染成真实元素，且不会执行笔记里的 HTML", () => {
++  const host = window.document.createElement("div")
++  const html = NodeRenderer.renderInline(host, "**粗** *斜* ==高亮== `代码` <script>alert(1)</script>")
++  assert.equal(html, false)
++  assert.equal(host.querySelector("strong")!.textContent, "粗")
++  assert.equal(host.querySelector("em")!.textContent, "斜")
++  assert.equal(host.querySelector("mark")!.textContent, "高亮")
++  assert.equal(host.querySelector("code")!.textContent, "代码")
++  assert.equal(host.querySelector("script"), null)
++  assert.match(host.textContent!, /<script>alert\(1\)<\/script>/)
++})
++
++test("任务项复选框带 role / aria-checked / 可读名称", () => {
++  const host = window.document.createElement("div")
++  NodeRenderer.renderTitle(host, "[x] 交稿")
++  const box = host.querySelector('[role="checkbox"]')!
++  assert.equal(box.getAttribute("aria-checked"), "true")
++  assert.equal(box.getAttribute("aria-label"), "交稿")
++  assert.equal(host.textContent, "交稿")
++})
++
++console.log("tag matching sanity")
++
++test("自定义标签按最长匹配，不会被更短标签截断", () => {
++  const tags = resolveTags({
++    ...DEFAULT_TAG_SETTINGS,
++    custom: [
++      { marker: "#ab", label: "AB", color: "#111111", enabled: true },
++      { marker: "#abc", label: "ABC", color: "#222222", enabled: true },
++    ],
++  })
++  assert.equal(tags[0]!.marker, "#abc")
++})
++
++console.log(`\n${passed} passed, ${failed} failed`)
++if (failed > 0) process.exit(1)
+diff --git a/test/nboard.test.ts b/test/nboard.test.ts
+new file mode 100644
+index 0000000..5a97238
+--- /dev/null
++++ b/test/nboard.test.ts
+@@ -0,0 +1,176 @@
++/**
++ * 嵌套白板格式层测试：.nboard 信封、嵌套 boardRef 卡、.nestmind 树与级联删除。
++ * 只覆盖纯函数；渲染、拖拽、保存时序在 Obsidian 内才能验证。
++ */
++
++import assert from "node:assert/strict"
++import {
++  NBOARD_SPEC,
++  cardText,
++  createBoardRefCard,
++  createNBoard,
++  createNoteCard,
++  findCard,
++  parseNBoard,
++  removeCard,
++  stringifyNBoard,
++  touchNBoard,
++} from "../src/core/format/nboard"
++import {
++  addMindChild,
++  createNestMind,
++  flattenMind,
++  mindChildren,
++  parseNestMind,
++  removeMindNode,
++  stringifyNestMind,
++} from "../src/core/format/nestmind"
++
++let passed = 0
++let failed = 0
++
++function test(name: string, fn: () => void): void {
++  try {
++    fn()
++    passed++
++    console.log(`  ok  ${name}`)
++  } catch (e) {
++    failed++
++    console.error(`FAIL  ${name}`)
++    console.error(e instanceof Error ? e.message : e)
++  }
++}
++
++console.log("nboard")
++
++test("新建画布 -> 加卡片 -> 序列化 -> 解析，结构与未知字段都不丢", () => {
++  const board = createNBoard({ title: "分镜板" })
++  const note = createNoteCard(board, "## 镜头 1", { x: 40, y: 60, title: "备注" })
++  const nested = createBoardRefCard(board, "子画布.nboard", { x: 400, y: 60 })
++  board.cards.push(note, nested)
++  board.edges.push({
++    id: "e1",
++    from: { cardId: note.id, side: "right" },
++    to: { cardId: nested.id, side: "left" },
++    fromEnd: "none",
++    toEnd: "arrow",
++    style: "dashed",
++    color: "3",
++    label: "引出",
++    routing: "curve",
++  })
++  board.groups.push({ id: "g1", cardIds: [note.id, nested.id], label: "第一组" })
++  board.meta.extraField = { keep: true }
++  ;(board as unknown as Record<string, unknown>).future = "x"
++
++  const parsed = parseNBoard(stringifyNBoard(board))
++  assert.equal(parsed.ok, true)
++  if (!parsed.ok) return
++  const value = parsed.value
++  assert.equal(value.cards.length, 2)
++  assert.equal(findCard(value, nested.id)!.type, "boardRef")
++  assert.equal(cardText(findCard(value, nested.id)!, "path"), "子画布.nboard")
++  assert.equal(value.edges[0]!.toEnd, "arrow")
++  assert.equal(value.edges[0]!.routing, "curve")
++  assert.equal(value.edges[0]!.label, "引出")
++  assert.deepEqual(value.groups[0]!.cardIds, [note.id, nested.id])
++  assert.deepEqual(value.meta.extraField, { keep: true })
++  assert.equal((value as unknown as Record<string, unknown>).future, "x")
++})
++
++test("非 nboard 文件 / 坏 JSON / 缺 cards 都会返回错误而不是抛异常", () => {
++  assert.equal(parseNBoard("{").ok, false)
++  assert.equal(parseNBoard(JSON.stringify({ spec: "other/1", cards: [] })).ok, false)
++  assert.equal(parseNBoard(JSON.stringify({ spec: NBOARD_SPEC })).ok, false)
++  assert.equal(parseNBoard("[]").ok, false)
++})
++
++test("删除卡片会清掉相关连线与分组引用", () => {
++  const board = createNBoard()
++  const a = createNoteCard(board, "a")
++  const b = createNoteCard(board, "b")
++  board.cards.push(a, b)
++  board.edges.push({
++    id: "e1",
++    from: { cardId: a.id, side: null },
++    to: { cardId: b.id, side: null },
++  })
++  board.groups.push({ id: "g1", cardIds: [a.id, b.id], label: "组" })
++  removeCard(board, a.id)
++  assert.equal(findCard(board, a.id), undefined)
++  assert.equal(board.edges.length, 0)
++  assert.deepEqual(board.groups[0]!.cardIds, [b.id])
++})
++
++test("touch 递增 revision 并刷新 updatedAt", () => {
++  const board = createNBoard()
++  const before = board.meta.updatedAt
++  board.revision = 4
++  touchNBoard(board)
++  assert.equal(board.revision, 5)
++  assert.ok(board.meta.updatedAt >= before)
++})
++
++console.log("nestmind")
++
++test("新建脑图 -> 加子节点：parent / order / 折叠可见性正确", () => {
++  const mind = createNestMind("脑图", "根")
++  const first = addMindChild(mind, mind.rootId, "一")
++  const second = addMindChild(mind, mind.rootId, "二")
++  const leaf = addMindChild(mind, first.id, "一.1")
++  assert.deepEqual(
++    mindChildren(mind, mind.rootId).map((n) => n.text),
++    ["一", "二"],
++  )
++  assert.equal(leaf.parentId, first.id)
++  assert.deepEqual(flattenMind(mind).map((n) => n.text), ["根", "一", "一.1", "二"])
++  first.collapsed = true
++  assert.deepEqual(flattenMind(mind, false).map((n) => n.text), ["根", "一", "二"])
++  assert.ok(second.order > first.order)
++})
++
++test("删除节点级联删除后代和相关关联线", () => {
++  const mind = createNestMind()
++  const a = addMindChild(mind, mind.rootId, "A")
++  const b = addMindChild(mind, a.id, "B")
++  const c = addMindChild(mind, mind.rootId, "C")
++  mind.links = [
++    { id: "l1", from: a.id, to: c.id },
++    { id: "l2", from: c.id, to: b.id },
++  ]
++  removeMindNode(mind, a.id)
++  assert.equal(mind.nodes.some((n) => n.id === a.id || n.id === b.id), false)
++  assert.deepEqual(mind.links.map((l) => l.id), [])
++  // 根节点不可删
++  removeMindNode(mind, mind.rootId)
++  assert.ok(mind.nodes.some((n) => n.id === mind.rootId))
++})
++
++test(".nestmind 序列化往返 + rootId 兜底 + 空 id 节点过滤", () => {
++  const mind = createNestMind("往返", "根")
++  addMindChild(mind, mind.rootId, "子")
++  const text = stringifyNestMind(mind)
++  const parsed = parseNestMind(text)
++  assert.equal(parsed.ok, true)
++  if (!parsed.ok) return
++  assert.equal(parsed.value.rootId, mind.rootId)
++  assert.equal(parsed.value.nodes.length, mind.nodes.length)
++
++  const broken = parseNestMind(
++    JSON.stringify({
++      spec: "nestmind/1",
++      nodes: [
++        { id: "", text: "空" },
++        { id: "a", text: "A", parentId: null },
++        { id: "b", text: "B", parentId: "a" },
++      ],
++    }),
++  )
++  assert.equal(broken.ok, true)
++  if (!broken.ok) return
++  assert.equal(broken.value.nodes.length, 2)
++  assert.equal(broken.value.rootId, "a")
++})
++
++console.log(`\n${passed} passed, ${failed} failed`)
++if (failed > 0) process.exit(1)
+diff --git a/test/omm-keyboard.test.ts b/test/omm-keyboard.test.ts
+new file mode 100644
+index 0000000..abe414a
+--- /dev/null
++++ b/test/omm-keyboard.test.ts
+@@ -0,0 +1,178 @@
++/**
++ * 导图键盘链路（纯逻辑）：增删节点、折叠、方向键、重排、reconcile。
++ *
++ * 视图层只负责收文字与按键；这些用例覆盖的是「按键 → EditPlan → 新 Markdown
++ * → 重新解析」这条最容易出错的链路，不需要 DOM。
++ */
++
++import assert from "node:assert/strict"
++import { parse } from "../src/omm/core/parser"
++import { applyPlan } from "../src/omm/core/editplan"
++import {
++  insertChild,
++  insertSibling,
++  moveSubtree,
++  navigate,
++  planEdit,
++  removeSubtree,
++  resolveAt,
++  selectionAfterRemoval,
++} from "../src/omm/core/tree"
++import { reconcile } from "../src/omm/core/reconcile"
++import { visibleNodes } from "../src/omm/layout"
++import type { MindNode, MindTree, ParseOptions } from "../src/omm/core/types"
++
++let passed = 0
++let failed = 0
++
++function test(name: string, fn: () => void): void {
++  try {
++    fn()
++    passed++
++    console.log(`  ok  ${name}`)
++  } catch (e) {
++    failed++
++    console.error(`FAIL  ${name}`)
++    console.error(e instanceof Error ? e.message : e)
++  }
++}
++
++const OPTS: ParseOptions = {
++  strictLineBreak: false,
++  listNodes: true,
++  orderedListNodes: false,
++  deepListMarker: "-",
++}
++
++function find(node: MindNode, text: string): MindNode {
++  if (node.text.includes(text)) return node
++  for (const child of node.children) {
++    try {
++      return find(child, text)
++    } catch {
++      // 继续找下一支
++    }
++  }
++  throw new Error(`找不到节点：${text}`)
++}
++
++function textOf(tree: MindTree): string {
++  return tree.lines.join("\n")
++}
++
++function shape(tree: MindTree): string[] {
++  const walk = (nodes: MindNode[], depth: number): string[] =>
++    nodes.flatMap((n) => [
++      `${".".repeat(depth)}${n.text}`,
++      ...walk(n.children, depth + 1),
++    ])
++  return walk(tree.root.children, 0)
++}
++
++console.log("mindmap keyboard core")
++
++test("Enter 新增兄弟：提交后按结构位置重新定位到新节点", () => {
++  const src = ["# A", "", "## B", "", "## C"].join("\n")
++  const tree = parse(src, OPTS)
++  const b = find(tree.root, "B")
++  const outcome = planEdit(tree, { type: "sibling", refId: b.id }, "B2", OPTS)
++  const out = applyPlan(tree.lines, outcome.plan).join("\n")
++  assert.match(out, /## B\n## B2/)
++  const next = parse(out, OPTS)
++  const created = resolveAt(next, outcome.parentId, outcome.index)
++  assert.equal(created?.text, "B2")
++})
++
++test("Tab 新增子节点：默认沿用最后一个子节点的 kind", () => {
++  const src = ["# A", "", "## B", "", "- 项一", "- 项二"].join("\n")
++  const tree = parse(src, OPTS)
++  const b = find(tree.root, "B")
++  const plan = insertChild(tree, b.id, "项三", "last", OPTS)
++  const out = applyPlan(tree.lines, plan).join("\n")
++  const next = parse(out, OPTS)
++  assert.deepEqual(shape(next), ["A", ".B", "..项一", "..项二", "..项三"])
++})
++
++test("列表项之间插入兄弟保持列表 kind", () => {
++  const src = ["# A", "", "- 项一", "- 项二"].join("\n")
++  const tree = parse(src, OPTS)
++  const first = find(tree.root, "项一")
++  const plan = insertSibling(tree, first.id, "项一B", "after", OPTS)
++  const out = applyPlan(tree.lines, plan).join("\n")
++  assert.match(out, /- 项一\n- 项一B\n- 项二/)
++})
++
++test("方向键：↓ 跨支、← 折叠、→ 展开", () => {
++  const tree = parse(["# A", "", "## B", "", "### C", "", "# D"].join("\n"), OPTS)
++  const c = find(tree.root, "C")
++  const down = navigate(tree, c.id, "down")
++  assert.equal(down?.type, "select")
++  assert.equal(down?.type === "select" ? tree.byId.get(down.id)?.text : "", "D")
++
++  const a = find(tree.root, "A")
++  assert.equal(navigate(tree, a.id, "left")?.type, "collapse")
++  a.collapsed = true
++  assert.equal(navigate(tree, a.id, "right")?.type, "expand")
++})
++
++test("折叠后后代不可见", () => {
++  const tree = parse(["# A", "", "## B", "", "### C"].join("\n"), OPTS)
++  const a = find(tree.root, "A")
++  assert.deepEqual(visibleNodes(tree).map((n) => n.text), ["A", "B", "C"])
++  a.collapsed = true
++  assert.deepEqual(visibleNodes(tree).map((n) => n.text), ["A"])
++})
++
++test("删除子树：同时传父子 id 不会产生重叠 EditPlan", () => {
++  const src = ["# A", "", "## B", "", "### C", "", "# D"].join("\n")
++  const tree = parse(src, OPTS)
++  const a = find(tree.root, "A")
++  const b = find(tree.root, "B")
++  const plan = removeSubtree(tree, [a.id, b.id])
++  assert.equal(plan.length, 1)
++  const out = applyPlan(tree.lines, plan).join("\n")
++  const next = parse(out, OPTS)
++  assert.deepEqual(shape(next), ["D"])
++})
++
++test("删除后的选中落点：前兄弟 → 父 → 后兄弟", () => {
++  const tree = parse(["# A", "", "## B", "", "## C", "", "## D"].join("\n"), OPTS)
++  const b = find(tree.root, "B")
++  const c = find(tree.root, "C")
++  assert.equal(tree.byId.get(selectionAfterRemoval(tree, c.id)!)?.text, "B")
++  assert.equal(tree.byId.get(selectionAfterRemoval(tree, b.id)!)?.text, "A")
++})
++
++test("同父重排：把第一个子节点移到第二个之后", () => {
++  const tree = parse(["# A", "", "## B", "", "## C", "", "## D"].join("\n"), OPTS)
++  const a = find(tree.root, "A")
++  const b = find(tree.root, "B")
++  const plan = moveSubtree(tree, b.id, a.id, 1, OPTS)
++  const out = applyPlan(tree.lines, plan).join("\n")
++  const next = parse(out, OPTS)
++  assert.deepEqual(shape(next), ["A", ".C", ".B", ".D"])
++})
++
++test("把子标题拖成自由根：depth / kind 变成一级标题", () => {
++  const tree = parse(["# A", "", "## B", "", "### C", "", "# D"].join("\n"), OPTS)
++  const b = find(tree.root, "B")
++  const plan = moveSubtree(tree, b.id, null, 0, OPTS)
++  const out = applyPlan(tree.lines, plan).join("\n")
++  const next = parse(out, OPTS)
++  assert.deepEqual(shape(next), ["B", ".C", "A", "D"])
++})
++
++test("reconcile：改名后节点 id 与折叠状态仍然跟得住", () => {
++  const oldTree = parse(["# A", "", "## 分支B", "", "## C"].join("\n"), OPTS)
++  const b = find(oldTree.root, "分支B")
++  b.collapsed = true
++  const oldId = b.id
++  const renamed = ["# A", "", "## 分支B改名", "", "## C"].join("\n")
++  const next = reconcile(oldTree, parse(renamed, OPTS))
++  const renamedNode = find(next.root, "分支B改名")
++  assert.equal(renamedNode.id, oldId)
++  assert.equal(renamedNode.collapsed, true)
++})
++
++console.log(`\n${passed} passed, ${failed} failed`)
++if (failed > 0) process.exit(1)
+diff --git a/test/regression.test.ts b/test/regression.test.ts
+new file mode 100644
+index 0000000..12ff686
+--- /dev/null
++++ b/test/regression.test.ts
+@@ -0,0 +1,241 @@
++/**
++ * 本域回归测试：大纲回写、侧车文件、跨文件状态隔离。
++ *
++ * 这些用例对应 0.7.5 基线里实际复现的问题：
++ *  1. 「大纲 · 把当前结构回写 Markdown」丢 frontmatter / 代码块 / 表格；
++ *  2. 列表与引用前缀被抹掉；
++ *  3. 每次回写都追加一段非法块 ID（^h:1:0），反复执行会不断累积；
++ *  4. 标题拖到另一个标题下，level 不变，回写后重新解析结构又变回去；
++ *  5. 大纲折叠一次就把 .lens.json 里的 refs 抹掉；
++ *  6. 换文件时沿用上一篇的折叠状态。
++ */
++
++import assert from "node:assert/strict"
++import { TFile } from "obsidian"
++import {
++  buildTree,
++  flattenAll,
++  reparent,
++  serializeTree,
++} from "../src/core/outline"
++import { OutlineStore } from "../src/views/OutlineStore"
++
++// OutlineStore 的去抖保存依赖 window.setTimeout；node 下补一个。
++;(globalThis as unknown as { window: unknown }).window = {
++  setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms),
++  clearTimeout: (id: unknown) => clearTimeout(id as ReturnType<typeof setTimeout>),
++}
++
++let passed = 0
++let failed = 0
++
++function test(name: string, fn: () => void | Promise<void>): void {
++  const run = async () => {
++    try {
++      await fn()
++      passed++
++      console.log(`  ok  ${name}`)
++    } catch (e) {
++      failed++
++      console.error(`FAIL  ${name}`)
++      console.error(e instanceof Error ? e.message : e)
++    }
++  }
++  queue.push(run)
++}
++
++const queue: Array<() => Promise<void>> = []
++
++const DOC = [
++  "---",
++  "title: 剧本",
++  "---",
++  "",
++  "# 第一幕 ^h-1",
++  "",
++  "## 场景一 ^h-2",
++  "",
++  "#s 便利店",
++  "",
++  "```js",
++  "console.log(1)",
++  "```",
++  "",
++  "- 列表项一",
++  "- 列表项二",
++  "",
++  "> 引用",
++  "",
++  "| a | b |",
++  "| - | - |",
++  "",
++  "正文段落",
++].join("\n")
++
++console.log("outline serialize")
++
++test("回写保留 frontmatter / 代码块 / 表格", () => {
++  const out = serializeTree(buildTree(DOC), DOC)
++  assert.match(out, /^---\ntitle: 剧本\n---/)
++  assert.match(out, /```js\nconsole\.log\(1\)\n```/)
++  assert.match(out, /\| a \| b \|/)
++  assert.match(out, /\| - \| - \|/)
++})
++
++test("回写保留列表符号与引用前缀", () => {
++  const out = serializeTree(buildTree(DOC), DOC)
++  assert.match(out, /^- 列表项一/m)
++  assert.match(out, /^- 列表项二/m)
++  assert.match(out, /^> 引用/m)
++})
++
++test("回写是幂等的，不会累积非法块 ID", () => {
++  const once = serializeTree(buildTree(DOC), DOC)
++  const twice = serializeTree(buildTree(once), once)
++  assert.equal(twice, once)
++  const ids = [...once.matchAll(/\^(\S+)/g)].map((m) => m[1]!)
++  assert.ok(ids.length > 0)
++  for (const id of ids) {
++    assert.match(id, /^[A-Za-z0-9-]+$/, `块 ID 非法：${id}`)
++  }
++  assert.equal(new Set(ids).size, ids.length, "块 ID 不应重复")
++})
++
++test("标题拖到另一个标题下：level 跟着平移，重新解析结构不变", () => {
++  const md = ["# A", "", "## B", "", "### C", "", "# D", "", "## E"].join("\n")
++  const roots = buildTree(md)
++  const d = flattenAll(roots).find((n) => n.text === "D")!
++  const a = flattenAll(roots).find((n) => n.text === "A")!
++  const result = reparent(roots, d.id, a.id)
++  assert.equal(result.ok, true)
++  assert.equal(d.level, 2)
++
++  const again = buildTree(serializeTree(roots, md))
++  const shape = (nodes: ReturnType<typeof buildTree>, depth = 0): string[] =>
++    nodes.flatMap((n) => [
++      `${".".repeat(depth)}${n.text}`,
++      ...shape(n.children, depth + 1),
++    ])
++  assert.deepEqual(shape(again), ["A", ".B", "..C", ".D", "..E"])
++})
++
++test("标题不能挂到段落节点下（Markdown 无法表达）", () => {
++  const md = ["# A", "", "正文", "", "## B"].join("\n")
++  const roots = buildTree(md)
++  const b = flattenAll(roots).find((n) => n.text === "B")!
++  const paragraph = flattenAll(roots).find((n) => n.text === "正文")!
++  const result = reparent(roots, b.id, paragraph.id)
++  assert.equal(result.ok, false)
++  assert.match(result.ok ? "" : result.reason, /标题/)
++})
++
++// ── OutlineStore（用最小 vault 桩）─────────────────────────────
++
++interface FakeVault {
++  read(file: TFile): Promise<string>
++  modify(file: TFile, content: string): Promise<void>
++  getAbstractFileByPath(path: string): TFile | null
++  adapter: { write(path: string, content: string): Promise<void> }
++}
++
++function makeVault(files: Map<string, string>): FakeVault {
++  const objects = new Map<string, TFile>()
++  const ensure = (path: string): TFile => {
++    let file = objects.get(path)
++    if (!file) {
++      file = new TFile(path)
++      const segments = path.split("/")
++      file.parent = { path: segments.slice(0, -1).join("/") } as TFile["parent"]
++      objects.set(path, file)
++    }
++    return file
++  }
++  return {
++    async read(file) {
++      return files.get(file.path) ?? ""
++    },
++    async modify(file, content) {
++      files.set(file.path, content)
++    },
++    getAbstractFileByPath(path) {
++      return files.has(path) ? ensure(path) : null
++    },
++    adapter: {
++      async write(path, content) {
++        files.set(path, content)
++      },
++    },
++  }
++}
++
++const A_MD = ["# 甲", "", "#s 场景A", ""].join("\n")
++const B_MD = ["# 甲", "", "#s 场景B", ""].join("\n")
++
++console.log("outline store")
++
++test("折叠一次不会抹掉 .lens.json 里的 refs", async () => {
++  const files = new Map<string, string>()
++  files.set("A.md", A_MD)
++  files.set(
++    "A.lens.json",
++    JSON.stringify({ version: 1, refs: [{ file: "A.md", blockId: "x1" }] }),
++  )
++  const store = new OutlineStore({ vault: makeVault(files) } as never)
++  await store.load(new TFile("A.md"))
++  const id = store.state.roots[0]!.id
++  store.setCollapsed(id, true)
++  await store.persist()
++
++  const saved = JSON.parse(files.get("A.lens.json")!)
++  assert.deepEqual(saved.refs, [{ file: "A.md", blockId: "x1" }])
++  assert.ok(Array.isArray(saved._lens_outline))
++})
++
++test("换文件不会继承上一篇的折叠状态", async () => {
++  const files = new Map<string, string>()
++  files.set("A.md", A_MD)
++  files.set("B.md", B_MD)
++  const store = new OutlineStore({ vault: makeVault(files) } as never)
++  const a = new TFile("A.md")
++  await store.load(a)
++  store.setCollapsed(store.state.roots[0]!.id, true)
++  assert.equal(store.state.roots[0]!.collapsed, true)
++
++  const b = new TFile("B.md")
++  await store.load(b)
++  assert.equal(store.state.roots[0]!.collapsed, false)
++  assert.deepEqual(store.state.saved, [])
++})
++
++test("折叠与坐标写进同一条 saved，不互相覆盖", async () => {
++  const files = new Map<string, string>()
++  files.set("A.md", A_MD)
++  const store = new OutlineStore({ vault: makeVault(files) } as never)
++  await store.load(new TFile("A.md"))
++  const id = store.state.roots[0]!.id
++  store.setPosition(id, 10, 20)
++  store.setCollapsed(id, true)
++  const entry = store.state.saved.find((s) => s.id === id)!
++  assert.deepEqual(entry, { id, x: 10, y: 20, collapsed: true })
++})
++
++test("删除节点会同时清掉整棵子树的 saved 记录", async () => {
++  const files = new Map<string, string>()
++  files.set("A.md", A_MD)
++  const store = new OutlineStore({ vault: makeVault(files) } as never)
++  await store.load(new TFile("A.md"))
++  const root = store.state.roots[0]!
++  const child = root.children[0]!
++  store.setCollapsed(child.id, true)
++  assert.ok(store.state.saved.some((s) => s.id === child.id))
++  store.remove(root.id)
++  assert.equal(store.state.saved.some((s) => s.id === child.id), false)
++})
++
++async function main(): Promise<void> {
++  for (const run of queue) await run()
++  console.log(`\n${passed} passed, ${failed} failed`)
++  if (failed > 0) process.exit(1)
++}
++
++void main()
+diff --git a/test/stubs/obsidian.ts b/test/stubs/obsidian.ts
+new file mode 100644
+index 0000000..3add508
+--- /dev/null
++++ b/test/stubs/obsidian.ts
+@@ -0,0 +1,32 @@
++/**
++ * 测试用 obsidian 桩：只提供被测试模块在 Node 下真正会碰到的名字。
++ * 不是对 Obsidian API 的模拟，只为让纯逻辑/内核单测能跑。
++ */
++
++export class TFile {
++  path: string
++  basename: string
++  extension: string
++  parent: { path: string } | null = null
++
++  constructor(path: string) {
++    this.path = path
++    const name = path.split("/").pop() ?? path
++    const dot = name.lastIndexOf(".")
++    this.basename = dot > 0 ? name.slice(0, dot) : name
++    this.extension = dot > 0 ? name.slice(dot + 1) : ""
++  }
++}
++
++export function renderMath(source: string, _display: boolean): HTMLElement {
++  const el = document.createElement("span")
++  el.className = "math"
++  el.textContent = source
++  return el
++}
++
++export function finishRenderMath(): Promise<void> {
++  return Promise.resolve()
++}
++
++export const Platform = { isMobile: false }
