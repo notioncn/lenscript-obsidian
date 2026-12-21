@@ -164,6 +164,12 @@ class OutlineRail {
     e.stopPropagation()
     this.collapse()
   }
+  /** 光标移动（不产生编辑）时同步高亮当前章节刻度。 */
+  private readonly onSelectionChange = (): void => {
+    const anchor = document.getSelection()?.anchorNode
+    if (!anchor || !this.view.contentEl.contains(anchor)) return
+    this.updateActive()
+  }
 
   constructor(app: App, view: MarkdownView, settings: RailSettings) {
     this.app = app
@@ -178,22 +184,40 @@ class OutlineRail {
     host.addClass("ls-rail-host")
 
     this.el = host.createDiv({ cls: "ls-rail" })
+    this.el.setAttribute("role", "region")
+    this.el.setAttribute("aria-label", "大纲导轨")
+
     this.listEl = this.el.createDiv({ cls: "ls-rail-list" })
+    // 刻度本身只服务鼠标悬停；键盘用户从这里按回车展开完整大纲
+    this.listEl.tabIndex = -1
+    this.listEl.setAttribute("role", "button")
+    this.listEl.setAttribute("aria-label", "大纲导轨：按回车展开")
+    this.listEl.setAttribute("aria-expanded", "false")
+    this.listEl.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return
+      e.preventDefault()
+      this.expand(true, true)
+    })
 
     this.previewEl = this.el.createDiv({ cls: "ls-rail-preview" })
+    this.previewEl.setAttribute("aria-hidden", "true")
     this.previewTitle = this.previewEl.createDiv({ cls: "ls-rail-preview-title" })
     this.previewBody = this.previewEl.createDiv({ cls: "ls-rail-preview-body" })
 
     this.panelEl = this.el.createDiv({ cls: "ls-rail-panel" })
+    this.panelEl.setAttribute("aria-hidden", "true")
     const head = this.panelEl.createDiv({ cls: "ls-rail-panel-head" })
     head.setText("大纲")
     this.panelListEl = this.panelEl.createDiv({ cls: "ls-rail-panel-list" })
+    this.panelListEl.setAttribute("role", "tree")
+    this.panelListEl.setAttribute("aria-label", "大纲")
 
     this.el.addEventListener("mousemove", (e) => this.onMouseMove(e))
     this.el.addEventListener("mouseleave", () => this.onLeave())
     this.panelEl.addEventListener("mouseenter", () => this.cancelClose())
     this.panelEl.addEventListener("mouseleave", () => this.onLeave())
     this.el.addEventListener("click", () => this.pinIfNeeded())
+    document.addEventListener("selectionchange", this.onSelectionChange)
 
     this.applySettings(this.settings)
     this.rebuild()
@@ -206,6 +230,7 @@ class OutlineRail {
     if (this.waveRaf) cancelAnimationFrame(this.waveRaf)
     this.detachScroll()
     document.removeEventListener("keydown", this.onDocKey, true)
+    document.removeEventListener("selectionchange", this.onSelectionChange)
     this.el?.remove()
     this.view.contentEl?.removeClass("ls-rail-host")
   }
@@ -258,17 +283,19 @@ class OutlineRail {
     this.ticks = []
     const visible = this.headings.length >= this.settings.minHeadings
     this.el.toggleClass("ls-rail-empty", !visible)
+    this.listEl.tabIndex = visible ? 0 : -1
     if (!visible) return
 
-    const minLevel = this.headings.reduce((m, h) => Math.min(m, h.level), 6)
     for (const h of this.headings) {
       const tick = this.listEl.createDiv({ cls: "ls-rail-item" })
       tick.dataset.index = String(h.index)
+      // 刻度只为鼠标悬停服务；完整大纲面板才是键盘 / 读屏入口
+      tick.setAttribute("aria-hidden", "true")
+      tick.title = h.text
       const dash = tick.createDiv({ cls: "ls-rail-tick" })
       // 静息时所有刻度统一 12×2，与 gogoga-outline 一致；层级只影响面板缩进
       dash.style.width = "12px"
       dash.style.height = "2px"
-      void minLevel
       tick.addEventListener("click", (e) => {
         e.stopPropagation()
         this.jumpTo(h.node)
@@ -317,18 +344,36 @@ class OutlineRail {
       stack.push(h.index)
 
       const row = this.panelListEl.createDiv({ cls: "ls-rail-row" })
+      row.dataset.index = String(h.index)
       row.dataset.depth = String(Math.min(depth, 3))
       row.style.paddingInlineStart = `${8 + depth * 14}px`
       row.style.setProperty("--ls-row-delay", `${Math.min(shown, 12) * 16}ms`)
       row.setText(h.text)
+      row.setAttribute("role", "treeitem")
+      row.setAttribute("aria-level", String(Math.max(1, depth + 1)))
+      row.setAttribute("aria-label", h.text)
+      row.tabIndex = -1
       row.addEventListener("click", (e) => {
         e.stopPropagation()
         this.jumpTo(h.node)
       })
       row.addEventListener("mouseenter", () => this.setFocus(h.index))
+      row.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault()
+          this.jumpTo(h.node)
+        } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault()
+          const step = e.key === "ArrowDown" ? 1 : -1
+          const next = this.rows[Math.max(0, Math.min(this.rows.length - 1, this.rows.indexOf(row) + step))]
+          next?.focus()
+          if (next) this.setFocus(Number(next.dataset.index ?? "-1"))
+        }
+      })
       this.rows.push(row)
       shown++
     }
+    if (this.expanded) for (const row of this.rows) row.tabIndex = 0
   }
 
   // ============ 交互 ============
@@ -436,20 +481,40 @@ class OutlineRail {
     this.closeTimer = 0
   }
 
-  private expand(pinned: boolean): void {
+  /**
+   * @param pinned 打开后是否钉住（不因鼠标移出而自动收起）
+   * @param focusPanel 键盘展开时把焦点移进面板，鼠标 hover 展开时不要抢焦点
+   */
+  private expand(pinned: boolean, focusPanel = false): void {
     if (this.headings.length < this.settings.minHeadings) return
     this.cancelDwell()
     this.cancelClose()
     if (pinned) this.pinned = true
-    if (this.expanded) return
+    if (this.expanded) {
+      if (focusPanel) this.focusRowAt(this.focusIndex >= 0 ? this.focusIndex : 0)
+      return
+    }
     this.expanded = true
     this.el.addClass("is-expanded")
+    this.listEl.setAttribute("aria-expanded", "true")
+    this.panelEl.setAttribute("aria-hidden", "false")
+    for (const row of this.rows) row.tabIndex = 0
     this.previewEl.removeClass("is-visible")
     const host = this.view.contentEl.getBoundingClientRect()
     this.panelEl.style.maxHeight = `${Math.round(host.height * 0.8)}px`
     const start = this.hoverIndex >= 0 ? this.hoverIndex : 0
     this.setFocus(start)
+    if (focusPanel) {
+      const focused = this.focusRowAt(start)
+      if (focused) this.hoverIndex = start
+    }
     document.addEventListener("keydown", this.onDocKey, true)
+  }
+
+  private focusRowAt(index: number): boolean {
+    const at = index >= 0 ? this.rows[index] : this.rows[0]
+    at?.focus()
+    return !!at
   }
 
   private collapse(): void {
@@ -459,11 +524,14 @@ class OutlineRail {
     this.expanded = false
     this.pinned = false
     this.el.removeClass("is-expanded")
+    this.listEl.setAttribute("aria-expanded", "false")
+    this.panelEl.setAttribute("aria-hidden", "true")
+    for (const row of this.rows) row.tabIndex = -1
     this.setFocus(-1)
     document.removeEventListener("keydown", this.onDocKey, true)
     if (this.panelEl.contains(document.activeElement)) {
       document.activeElement instanceof HTMLElement && document.activeElement.blur()
-      this.view.editor.focus()
+      this.listEl.focus()
     }
   }
 
@@ -487,6 +555,7 @@ class OutlineRail {
     editor.setCursor(pos)
     editor.scrollIntoView({ from: pos, to: pos }, true)
     editor.focus()
+    this.updateActive()
     if (!this.settings.stayOpen) this.collapse()
   }
 

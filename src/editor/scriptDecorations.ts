@@ -76,13 +76,18 @@ function buildDecorationsUnsafe(view: EditorView): DecorationSet {
   const doc = view.state.doc
   const tags = getTags()
 
-  // 只处理可视区域，长文档不做全量扫描
+  // 只处理可视区域，长文档不做全量扫描。
+  // 同一个长行可能同时落在两个 visibleRange 里；重复加装饰会让 RangeSetBuilder
+  // 抛错，catch 之后整篇的标记装饰都会消失，所以用 lastFrom 去重。
+  let lastFrom = -1
   for (const visible of view.visibleRanges) {
     let lineNo = doc.lineAt(visible.from).number
     const lastLine = doc.lineAt(visible.to).number
 
     for (; lineNo <= lastLine; lineNo++) {
       const line = doc.line(lineNo)
+      if (line.from <= lastFrom) continue
+      lastFrom = line.from
       // 标题行允许写成 `## #s 场景名`：跳过标题前缀再匹配标签
       const headingPrefix = line.text.match(/^(#{1,6}[ \t]+)/)?.[1].length ?? 0
       const matched = matchTagAtLine(line.text.slice(headingPrefix), tags)

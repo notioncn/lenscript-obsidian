@@ -53,6 +53,11 @@ interface Slot {
   level: number
   /** 上一次写的 marker 类型：null/undefined = 没写过 marker */
   marker: string | null
+  /** 读屏属性缓存：只在真的变化时写 DOM。 */
+  ariaLabel: string | null
+  ariaLevel: number
+  ariaExpanded: boolean | null
+  ariaSelected: boolean | null
 }
 
 /** 视图注入的正文读取器。返回 null 表示这个节点当前不显示正文。 */
@@ -248,6 +253,10 @@ export class NodeRenderer {
       dropInto: false,
       level: 0,
       marker: null,
+      ariaLabel: null,
+      ariaLevel: 0,
+      ariaExpanded: null,
+      ariaSelected: null,
     }
   }
 
@@ -269,6 +278,8 @@ export class NodeRenderer {
     const box = host.createSpan({ cls: `om-task${task.checked ? ' is-checked' : ''}` })
     box.setAttribute('role', 'checkbox')
     box.setAttribute('aria-checked', String(task.checked))
+    // 复选框旁边就是任务文字，但读屏不会自动把它当名字，显式给一个。
+    box.setAttribute('aria-label', task.rest || '任务')
     const body = host.createSpan({ cls: 'om-task-text' })
     return NodeRenderer.renderInline(body, task.rest, terms)
   }
@@ -414,6 +425,31 @@ export class NodeRenderer {
         slot.badgeEl.style.background = ''
         slot.badgeEl.setText('')
       }
+    }
+
+    // 读屏：节点本身不可 Tab 聚焦（键盘走画布的方向键），但树结构与名称要让
+    // 屏幕阅读器能读到；属性只在变化时写，拖拽重绘不会每帧碰 DOM。
+    if (slot.el.getAttribute("role") !== "treeitem") {
+      slot.el.setAttribute("role", "treeitem")
+    }
+    if (slot.ariaLabel !== titleText) {
+      slot.el.setAttribute("aria-label", titleText || "（空节点）")
+      slot.ariaLabel = titleText
+    }
+    const ariaLevel = Math.max(1, node.depth)
+    if (slot.ariaLevel !== ariaLevel) {
+      slot.el.setAttribute("aria-level", String(ariaLevel))
+      slot.ariaLevel = ariaLevel
+    }
+    const ariaExpanded = node.children.length > 0 ? !node.collapsed : null
+    if (slot.ariaExpanded !== ariaExpanded) {
+      if (ariaExpanded === null) slot.el.removeAttribute("aria-expanded")
+      else slot.el.setAttribute("aria-expanded", String(ariaExpanded))
+      slot.ariaExpanded = ariaExpanded
+    }
+    if (slot.ariaSelected !== selected) {
+      slot.el.setAttribute("aria-selected", String(selected))
+      slot.ariaSelected = selected
     }
 
     const transform = `translate(${box.x}px, ${box.y}px)`
